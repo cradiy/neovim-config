@@ -85,6 +85,7 @@ function M.setup()
         SnacksPickerGitStatusStaged = { fg = c.teal },
         SnacksPickerTitle = { link = "FloatTitle" },
         SnacksPickerPreviewTitle = { link = "FloatTitle" },
+        EditorTerminal = { fg = c.text, bg = c.mantle },
         EditorSidebar = { fg = c.text, bg = c.mantle },
         EditorSidebarTitle = { fg = c.blue, bg = c.mantle, bold = true },
         EditorSidebarDirectory = { fg = c.text, bold = true },
@@ -98,7 +99,7 @@ function M.setup()
   vim.api.nvim_create_autocmd("ColorScheme", {
     group = vim.api.nvim_create_augroup("EditorBackground", { clear = true }),
     callback = function()
-      for _, name in ipairs({ "Normal", "NormalNC" }) do
+      for _, name in ipairs({ "Normal", "NormalNC", "EditorTerminal" }) do
         background[name] = vim.api.nvim_get_hl(0, { name = name })
       end
       apply_background()
