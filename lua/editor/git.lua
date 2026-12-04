@@ -1,0 +1,225 @@
+local M = {}
+local project = require("editor.project")
+local diff_ns = vim.api.nvim_create_namespace("EditorGitReview")
+
+local function digits(line)
+  return math.max(3, #tostring(line))
+end
+
+local function last_diff_line(diff)
+  local last = 0
+  for _, block in ipairs(diff.blocks) do
+    for _, hunk in ipairs(block.hunks) do
+      local positions = vim.list_extend({ hunk.left, hunk.right }, hunk.parents or {})
+      for _, pos in ipairs(positions) do
+        last = math.max(last, pos.line + pos.count - 1)
+      end
+    end
+  end
+  return last
+end
+
+local function overlay(col, text, group, wrapped)
+  return {
+    col = col,
+    virt_text = { { text, group } },
+    virt_text_pos = "overlay",
+    hl_mode = "replace",
+    priority = wrapped and 100 or 110,
+    virt_text_repeat_linebreak = wrapped,
+  }
+end
+
+local function append_hunk(rows, block, hunk, width)
+  local diff = require("snacks.picker.util.diff")
+  local highlight = Snacks.picker.highlight
+  local parsed = diff.parse_hunk({ block = block, hunk = hunk })
+  local index = diff.build_hunk_index(parsed)
+  local gutter = width + 2
+  local blank_gutter = string.rep(" ", gutter)
+  local num_format = " %" .. width .. "s "
+
+  for i = 1, parsed.len do
+    local before, after = index[i][1], index[i][#parsed.versions]
+    local conflict = parsed.conflict_markers[i]
+    local group, marker = "SnacksDiffContext", " "
+    if conflict then
+      group, marker = "SnacksDiffConflict", "!"
+    elseif after and not before then
+      group, marker = "SnacksDiffAdd", "+"
+    elseif before and not after then
+      group, marker = "SnacksDiffDelete", "-"
+    end
+
+    local code = conflict and { { conflict } } or parsed.text[i] or {}
+    local line = highlight.indent(code, gutter + 2)
+    highlight.insert_hl(line, group)
+    line[#line + 1] = overlay(0, blank_gutter, group .. "LineNr", true)
+    line[#line + 1] = overlay(0, num_format:format(after or before or ""), group .. "LineNr")
+    line[#line + 1] = overlay(gutter, marker .. " ", group)
+    if after or before then
+      line[#line + 1] = { "", meta = { diff = {
+        file = block.file,
+        side = after and "right" or "left",
+        line = after or before,
+        code = parsed.lines[i],
+      } } }
+    end
+    highlight.add_eol(line, group)
+    rows[#rows + 1] = line
+  end
+end
+
+local function render_diff(buf, lines)
+  local diff = require("snacks.picker.source.diff").parse(lines)
+  local width = digits(last_diff_line(diff))
+  local rows = {}
+
+  for _, block in ipairs(diff.blocks) do
+    if #block.hunks == 0 then
+      -- Keep metadata for changes without text hunks, such as pure renames and binary diffs.
+      for i = 2, #block.header do
+        rows[#rows + 1] = { { block.header[i], "Comment" } }
+      end
+    end
+    for _, hunk in ipairs(block.hunks) do
+      if #rows > 0 then
+        rows[#rows + 1] = {}
+      end
+      append_hunk(rows, block, hunk, width)
+    end
+  end
+
+  if #rows == 0 then
+    rows[1] = { { "No text diff", "Comment" } }
+  end
+  Snacks.picker.highlight.render(buf, diff_ns, rows)
+end
+
+local function preview_change(ctx)
+  local item = ctx.item
+  local state = require("snacks.picker.source.git").git_status(item.status)
+  local path = vim.fn.strtrans(item.file)
+  if state.status == "untracked" then
+    Snacks.picker.preview.file(ctx)
+    if vim.wo[ctx.win].number then
+      local width = digits(vim.api.nvim_buf_line_count(ctx.buf))
+      ctx.preview:wo({
+        signcolumn = "no",
+        foldcolumn = "0",
+        statuscolumn = ("%%#SnacksDiffContextLineNr# %%%dl %%#NormalFloat#  "):format(width),
+      })
+    end
+    ctx.preview:set_title("Untracked · " .. path)
+    return
+  end
+
+  local staged = state.staged and not item.preview_worktree
+  local both = state.staged and item.status:sub(2, 2) ~= " "
+  local title = state.unmerged and "Conflict" or staged and "Staged" or "Working tree"
+  ctx.preview:set_title(title .. (both and " [Tab]" or "") .. " · " .. path)
+
+  local cmd = { "git", "--no-pager", "--literal-pathspecs", "diff", "--no-color", "--no-ext-diff" }
+  if state.unmerged then
+    cmd[#cmd + 1] = "--cc"
+  elseif staged then
+    cmd[#cmd + 1] = "--cached"
+  end
+  vim.list_extend(cmd, { "--", item.file })
+  if item.rename then
+    cmd[#cmd + 1] = item.rename
+  end
+  local buf = ctx.preview:scratch()
+  ctx.preview:wo(ctx.picker.opts.previewers.diff.wo)
+  ctx.preview:wo({ statuscolumn = "", foldcolumn = "0" })
+  require("snacks.util.job").new(buf, cmd, {
+    cwd = item.cwd or ctx.picker:cwd(),
+    term = false,
+    on_line = function() end,
+    on_lines = function(_, lines) render_diff(buf, lines) end,
+  })
+end
+
+local function switch_diff(picker, item)
+  if not item then
+    return
+  end
+  local state = require("snacks.picker.source.git").git_status(item.status)
+  if not state.staged or item.status:sub(2, 2) == " " then
+    return
+  end
+  item.preview_worktree = not item.preview_worktree
+  picker.preview:show(picker, { force = true })
+  picker:update_titles()
+end
+
+local function open_changes()
+  local root = vim.fs.root(project.root(), ".git")
+  if not root then
+    vim.notify("No Git repository for this buffer", vim.log.levels.INFO)
+    return
+  end
+
+  require("editor.tree").focus_editor()
+  local keys = {
+    ["<Tab>"] = { "switch_git_diff", mode = { "n", "i" }, desc = "Switch staged and working tree diff" },
+    ["<c-r>"] = false,
+  }
+  Snacks.picker.git_status({
+    cwd = root,
+    title = "Git Changes",
+    preview = preview_change,
+    actions = { switch_git_diff = switch_diff },
+    win = { input = { keys = keys }, list = { keys = keys } },
+    confirm = function(picker, item, action)
+      if not item then
+        return
+      end
+      local path = Snacks.picker.util.path(item)
+      if vim.fn.filereadable(path) == 0 then
+        picker:focus("preview", { show = true })
+        return
+      end
+      require("snacks.picker.actions").jump(picker, item, action)
+    end,
+  })
+end
+
+function M.setup()
+  local signs = require("gitsigns")
+  local marks = {
+    add = { text = "▎" },
+    change = { text = "▎" },
+    delete = { text = "▁" },
+    topdelete = { text = "▔" },
+    changedelete = { text = "▎" },
+  }
+
+  signs.setup({
+    signs = marks,
+    signs_staged = marks,
+    preview_config = { border = "rounded", row = 1 },
+    on_attach = function(buf)
+      for key, direction in pairs({ ["]c"] = "next", ["[c"] = "prev" }) do
+        vim.keymap.set("n", key, function()
+          if vim.wo.diff then
+            vim.cmd.normal({ vim.v.count1 .. key, bang = true })
+          else
+            signs.nav_hunk(direction, { target = "all", foldopen = false, navigation_message = false })
+          end
+        end, { buffer = buf, desc = direction == "next" and "Next Git change" or "Previous Git change" })
+      end
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("User", {
+    group = vim.api.nvim_create_augroup("EditorGitStatus", { clear = true }),
+    pattern = "GitSignsUpdate",
+    callback = function() vim.cmd.redrawstatus() end,
+  })
+  -- Keep Leader mappings global so which-key's buffer-local Space trigger takes precedence.
+  vim.keymap.set("n", "<leader>gp", signs.preview_hunk, { desc = "Preview Git change" })
+  vim.keymap.set("n", "<leader>gs", open_changes, { desc = "Git changes in project" })
+end
+
+return M

@@ -1,0 +1,111 @@
+local M = {}
+
+local transparent = false
+local background = {}
+
+local function apply_background()
+  for name, original in pairs(background) do
+    local highlight = vim.deepcopy(original)
+    if transparent then
+      highlight.bg = nil
+      highlight.ctermbg = nil
+    end
+    vim.api.nvim_set_hl(0, name, highlight)
+  end
+end
+
+function M.toggle_transparency()
+  transparent = not transparent
+  apply_background()
+end
+
+function M.setup()
+  require("catppuccin").setup({
+    flavour = "mocha",
+    auto_integrations = false,
+    integrations = { snacks = { enabled = true }, mini = { enabled = true }, gitsigns = true },
+    color_overrides = {
+      mocha = {
+        base = "#191c22",
+        mantle = "#15181e",
+        crust = "#111419",
+        surface0 = "#282e38",
+        surface1 = "#353e4b",
+        surface2 = "#465261",
+        overlay0 = "#788491",
+        overlay1 = "#8e9aaa",
+        text = "#d5dbe5",
+        blue = "#a2bcdc",
+      },
+    },
+    custom_highlights = function(c)
+      local popup = "#21262f"
+      local accent = { fg = c.blue, bold = true }
+      return {
+        Normal = { fg = c.text, bg = c.base },
+        NormalNC = { link = "Normal" },
+        NormalFloat = { fg = c.text, bg = popup },
+        FloatBorder = { fg = c.surface2, bg = popup },
+        FloatTitle = { fg = c.blue, bg = popup, bold = true },
+        WhichKeyNormal = { link = "NormalFloat" },
+        WhichKeyBorder = { link = "FloatBorder" },
+        WhichKeyTitle = { link = "FloatTitle" },
+        WinSeparator = { fg = c.surface1 },
+        CursorLine = { bg = "#232933" },
+        CursorLineNr = accent,
+        LineNr = { fg = c.overlay0 },
+        SignColumn = { link = "Normal" },
+        EndOfBuffer = { fg = c.base },
+        Comment = { fg = c.overlay1, italic = true },
+        Pmenu = { link = "NormalFloat" },
+        PmenuSel = { fg = c.text, bg = c.surface1, bold = true },
+        NoiceCmdlinePopup = { link = "NormalFloat" },
+        NoiceCmdlinePopupBorder = { fg = c.blue, bg = popup },
+        NoiceCmdlineIcon = accent,
+        NoicePopupmenuMatch = accent,
+        StatusLine = { fg = c.text, bg = c.mantle },
+        EditorMode = { fg = c.crust, bg = c.blue, bold = true },
+        EditorModeInsert = { fg = c.crust, bg = c.green, bold = true },
+        EditorModeVisual = { fg = c.crust, bg = c.mauve, bold = true },
+        EditorPosition = { fg = c.overlay1, bg = c.mantle },
+        EditorBranch = { fg = c.blue, bg = c.mantle },
+        GitSignsChange = { fg = c.blue },
+        GitSignsChangedelete = { fg = c.red },
+        SnacksDashboardHeader = accent,
+        SnacksDashboardDesc = { fg = c.text },
+        SnacksDashboardIcon = { fg = c.overlay1 },
+        SnacksDashboardKey = accent,
+        SnacksPickerDir = { fg = c.overlay1 },
+        SnacksPickerPrompt = accent,
+        SnacksPickerMatch = accent,
+        SnacksPickerListCursorLine = { bg = c.surface1 },
+        SnacksPickerGitStatusAdded = { link = "GitSignsAdd" },
+        SnacksPickerGitStatusModified = { link = "GitSignsChange" },
+        SnacksPickerGitStatusDeleted = { link = "GitSignsDelete" },
+        SnacksPickerGitStatusStaged = { fg = c.teal },
+        SnacksPickerTitle = { link = "FloatTitle" },
+        SnacksPickerPreviewTitle = { link = "FloatTitle" },
+        EditorSidebar = { fg = c.text, bg = c.mantle },
+        EditorSidebarTitle = { fg = c.blue, bg = c.mantle, bold = true },
+        EditorSidebarDirectory = { fg = c.text, bold = true },
+        EditorSidebarMuted = { fg = c.overlay1 },
+        EditorSidebarCurrent = { fg = c.blue, bold = true },
+        EditorSidebarCursor = { bg = c.surface0 },
+      }
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = vim.api.nvim_create_augroup("EditorBackground", { clear = true }),
+    callback = function()
+      for _, name in ipairs({ "Normal", "NormalNC" }) do
+        background[name] = vim.api.nvim_get_hl(0, { name = name })
+      end
+      apply_background()
+    end,
+  })
+
+  vim.cmd.colorscheme("catppuccin-mocha")
+end
+
+return M

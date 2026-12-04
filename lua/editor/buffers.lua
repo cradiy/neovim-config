@@ -1,0 +1,66 @@
+local M = {}
+
+local function close(buf)
+  Snacks.bufdelete(buf)
+end
+
+function M.setup()
+  local bufferline = require("bufferline")
+  local tree = require("editor.tree")
+  local colors = require("catppuccin.palettes").get_palette("mocha")
+
+  bufferline.setup({
+    options = {
+      always_show_bufferline = false,
+      show_tab_indicators = false,
+      show_buffer_close_icons = false,
+      show_close_icon = false,
+      right_mouse_command = false,
+      close_command = close,
+      left_mouse_command = function(buf)
+        tree.focus_editor()
+        vim.cmd.buffer(buf)
+      end,
+      get_element_icon = function(element)
+        local name = vim.fs.basename(element.path or "")
+        return MiniIcons.get(element.directory and "directory" or "file", name)
+      end,
+      indicator = { style = "icon", icon = "▏" },
+      separator_style = { " ", " " },
+      modified_icon = "●",
+      max_name_length = 24,
+      offsets = { { filetype = "editor_tree", text = "", highlight = "EditorSidebar", separator = true } },
+    },
+    highlights = {
+      fill = { bg = colors.mantle },
+      background = { fg = colors.overlay1, bg = colors.mantle },
+      buffer_visible = { fg = colors.text, bg = colors.base, italic = false },
+      buffer_selected = { fg = colors.text, bg = colors.surface0, bold = true, italic = false },
+      indicator_selected = { fg = colors.blue, bg = colors.surface0 },
+      indicator_visible = { bg = colors.base },
+      modified = { fg = colors.yellow, bg = colors.mantle },
+      modified_visible = { fg = colors.yellow, bg = colors.base },
+      modified_selected = { fg = colors.yellow, bg = colors.surface0 },
+      duplicate = { fg = colors.overlay1, bg = colors.mantle, italic = false },
+      duplicate_visible = { fg = colors.overlay1, bg = colors.base, italic = false },
+      duplicate_selected = { fg = colors.overlay1, bg = colors.surface0, italic = false },
+      offset_separator = { fg = colors.surface1, bg = colors.mantle },
+      trunc_marker = { fg = colors.overlay1, bg = colors.mantle },
+    },
+  })
+
+  vim.keymap.set("n", "H", function()
+    tree.focus_editor()
+    bufferline.cycle(-1)
+  end, { desc = "Previous buffer" })
+  vim.keymap.set("n", "L", function()
+    tree.focus_editor()
+    bufferline.cycle(1)
+  end, { desc = "Next buffer" })
+  vim.keymap.set("n", "<leader>bd", function()
+    tree.focus_editor()
+    close(vim.api.nvim_get_current_buf())
+  end, { desc = "Close buffer" })
+end
+
+return M

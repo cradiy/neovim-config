@@ -1,0 +1,37 @@
+local config = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
+vim.opt.runtimepath:prepend(config)
+
+vim.g.mapleader = " "
+vim.g.loaded_netrwPlugin = 1
+vim.o.termguicolors = true
+vim.o.number = true
+vim.o.cursorline = true
+vim.o.cursorlineopt = "both"
+vim.o.signcolumn = "yes"
+vim.o.showmode = false
+vim.o.winborder = "rounded"
+vim.o.splitright = true
+vim.o.splitbelow = true
+vim.o.ignorecase = true
+vim.o.smartcase = true
+
+local plugins = {
+  { name = "catppuccin", src = "https://github.com/catppuccin/nvim", version = "edefef779ab08ce1a4a404713e3012b0d202bd35" },
+  { name = "mini.icons", src = "https://github.com/nvim-mini/mini.icons", version = "98faae31e9be1cc054ae63485e58ceb185efcad0" },
+  { name = "snacks.nvim", src = "https://github.com/folke/snacks.nvim", version = "882c996cf28183f4d63640de0b4c02ec886d01f2" },
+  { name = "nui.nvim", src = "https://github.com/MunifTanjim/nui.nvim", version = "10fc361835c856ba4233ef5ea135b919bf3dce97" },
+  { name = "noice.nvim", src = "https://github.com/folke/noice.nvim", version = "7bfd942445fb63089b59f97ca487d605e715f155" },
+  { name = "bufferline.nvim", src = "https://github.com/akinsho/bufferline.nvim", version = "655133c3b4c3e5e05ec549b9f8cc2894ac6f51b3" },
+  { name = "gitsigns.nvim", src = "https://github.com/lewis6991/gitsigns.nvim", version = "5be654f2232c10ddcad19c1607a67b6b4b78fc29" },
+  { name = "which-key.nvim", src = "https://github.com/folke/which-key.nvim", version = "3aab2147e74890957785941f0c1ad87d0a44c15a" },
+}
+
+vim.pack.add(plugins, { confirm = false })
+
+require("mini.icons").setup()
+require("editor.theme").setup()
+require("editor.ui").setup()
+require("editor.cmdline").setup()
+require("editor.buffers").setup()
+require("editor.git").setup()
+require("editor.ime").setup()
