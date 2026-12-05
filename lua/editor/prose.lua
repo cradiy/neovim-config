@@ -1,5 +1,64 @@
 local M = {}
 
+local prose_filetypes = {
+  markdown = true,
+  typst = true,
+  html = true,
+  latex = true,
+  yaml = true,
+}
+
+local function toggle_markdown_render()
+  local bufnr = vim.api.nvim_get_current_buf()
+  local ft = vim.bo[bufnr].filetype
+  if not prose_filetypes[ft] then
+    vim.notify("Open a Markdown/prose buffer to toggle rendering", vim.log.levels.INFO)
+    return
+  end
+
+  local state = require("markview.state").get_buffer_state(bufnr, false)
+  local was_enabled = state and state.enable or false
+  if state then
+    require("markview.commands").toggle(bufnr)
+  else
+    require("markview.commands").attach(bufnr)
+    require("markview.commands").enable(bufnr)
+  end
+
+  local next_state = require("markview.state").get_buffer_state(bufnr, false)
+  local enabled = next_state and next_state.enable or (not was_enabled)
+
+  if not enabled then
+    if package.loaded["snacks.image"] then
+      pcall(Snacks.image.doc.hover_close)
+      pcall(Snacks.image.placement.clean, bufnr)
+    end
+    pcall(vim.api.nvim_del_augroup_by_name, "snacks.image.inline." .. bufnr)
+    pcall(vim.api.nvim_del_augroup_by_name, "snacks.image.doc." .. bufnr)
+    vim.b[bufnr].snacks_image_attached = false
+    vim.notify("Markdown render: OFF", vim.log.levels.INFO, { title = "Markview" })
+  else
+    vim.schedule(function()
+      if vim.api.nvim_buf_is_valid(bufnr) and package.loaded["snacks.image"] then
+        Snacks.image.doc.attach(bufnr)
+      end
+    end)
+    vim.notify("Markdown render: ON", vim.log.levels.INFO, { title = "Markview" })
+  end
+end
+
+local function toggle_markdown_hybrid()
+  local bufnr = vim.api.nvim_get_current_buf()
+  if not prose_filetypes[vim.bo[bufnr].filetype] then
+    vim.notify("Open a Markdown/prose buffer to toggle hybrid mode", vim.log.levels.INFO)
+    return
+  end
+  require("markview.commands").hybridToggle(bufnr)
+  local state = require("markview.state").get_buffer_state(bufnr, false)
+  local hybrid = state and state.hybrid_mode or false
+  vim.notify("Markdown hybrid mode: " .. (hybrid and "ON" or "OFF"), vim.log.levels.INFO, { title = "Markview" })
+end
+
 function M.setup()
   local todo = require("todo-comments")
   todo.setup({
@@ -39,36 +98,9 @@ function M.setup()
     },
   })
 
-  local prose_group = vim.api.nvim_create_augroup("EditorProseKeymaps", { clear = true })
-  vim.api.nvim_create_autocmd("FileType", {
-    group = prose_group,
-    pattern = { "markdown", "typst", "html", "latex", "yaml" },
-    callback = function(args)
-      map("n", "<leader>mp", function()
-        local bufnr = args.buf
-        local state = require("markview.state").get_buffer_state(bufnr, false)
-        local was_enabled = not state or state.enable
-        require("markview.commands").toggle(bufnr)
-        if was_enabled then
-          if package.loaded["snacks.image"] then
-            Snacks.image.placement.clean(bufnr)
-          end
-          pcall(vim.api.nvim_del_augroup_by_name, "snacks.image.inline." .. bufnr)
-          vim.b[bufnr].snacks_image_attached = false
-        else
-          vim.schedule(function()
-            if vim.api.nvim_buf_is_valid(bufnr) then
-              Snacks.image.doc.attach(bufnr)
-            end
-          end)
-        end
-      end, { buffer = args.buf, desc = "Toggle Markdown preview" })
-      map("n", "<leader>mh", "<Cmd>Markview HybridToggle<CR>", {
-        buffer = args.buf,
-        desc = "Toggle Markdown hybrid mode",
-      })
-    end,
-  })
+  map("n", "<leader>mp", toggle_markdown_render, { desc = "Toggle Markdown render" })
+  map("n", "<leader>um", toggle_markdown_render, { desc = "Toggle Markdown render" })
+  map("n", "<leader>mh", toggle_markdown_hybrid, { desc = "Toggle Markdown hybrid mode" })
 end
 
 return M

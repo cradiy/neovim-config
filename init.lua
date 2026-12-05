@@ -16,6 +16,10 @@ vim.o.splitright = true
 vim.o.splitbelow = true
 vim.o.ignorecase = true
 vim.o.smartcase = true
+vim.o.tabstop = 2
+vim.o.softtabstop = 2
+vim.o.shiftwidth = 2
+vim.o.expandtab = true
 vim.o.scrolloff = 6
 vim.o.sidescrolloff = 8
 vim.o.pumheight = 12
@@ -38,6 +42,12 @@ local plugins = {
   { name = "nvim-treesitter", src = "https://github.com/nvim-treesitter/nvim-treesitter", version = "8b98b4470eb326f1c7b50dae79f8c963568e5720" },
   { name = "todo-comments.nvim", src = "https://github.com/folke/todo-comments.nvim", version = "31e3c38ce9b29781e4422fc0322eb0a21f4e8668" },
   { name = "markview.nvim", src = "https://github.com/OXY2DEV/markview.nvim", version = "5d9fc2aa6dd1c2fbdc7a68bc79b300e9967b21ff" },
+  { name = "flash.nvim", src = "https://github.com/folke/flash.nvim", version = "5f0f270fdc7c5b0c21d903ee85b9cb06f2ac636a" },
+  { name = "nvim-autopairs", src = "https://github.com/windwp/nvim-autopairs", version = "430522f95fe4fb7c511ec64f8c1a90cc6a66c05c" },
+  { name = "nvim-ts-autotag", src = "https://github.com/windwp/nvim-ts-autotag", version = "88c1453db4ba7dd24131086fe51fdf74e587d275" },
+  { name = "ts-comments.nvim", src = "https://github.com/folke/ts-comments.nvim", version = "a59d6092213447450191122c9346f309161504cb" },
+  { name = "mini.move", src = "https://github.com/echasnovski/mini.move", version = "48fcaac289a19b8eff2fd5fe203267d478a8abdc" },
+  { name = "grug-far.nvim", src = "https://github.com/MagicDuck/grug-far.nvim", version = "11595bf747edc270bce2069d1020502ad4ae56cf" },
 }
 
 vim.pack.add(plugins, { confirm = false })
@@ -48,6 +58,7 @@ require("editor.project").setup()
 require("editor.ui").setup()
 require("editor.treesitter").setup()
 require("editor.prose").setup()
+require("editor.editing").setup()
 require("editor.cmdline").setup()
 require("editor.buffers").setup()
 require("editor.git").setup()

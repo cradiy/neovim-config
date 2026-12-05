@@ -636,8 +636,14 @@ function M.setup()
 
   local map = vim.keymap.set
   map("n", "<leader>ff", find_files, { desc = "Find files" })
+  map("n", "<leader>fr", function() snacks.picker.recent() end, { desc = "Recent files" })
   map("n", "<leader>/", grep, { desc = "Search project text" })
   map("n", "<leader>,", function() snacks.picker.buffers() end, { desc = "Switch buffer" })
+  map({ "n", "x" }, "<leader>sw", function() snacks.picker.grep_word({ cwd = project.root() }) end, { desc = "Search word or selection" })
+  map("n", "<leader>sR", function() snacks.picker.resume() end, { desc = "Resume last search" })
+  map("n", "<leader>su", function() snacks.picker.undo() end, { desc = "Undo history" })
+  map("n", "<leader>sk", function() snacks.picker.keymaps() end, { desc = "Keymaps" })
+  map("n", "<leader>sh", function() snacks.picker.help() end, { desc = "Help pages" })
   for _, direction in ipairs({ "h", "j", "k", "l" }) do
     map("n", "<C-" .. direction .. ">", "<C-w>" .. direction, { desc = "Move to adjacent window" })
   end

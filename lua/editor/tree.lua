@@ -489,6 +489,26 @@ local function open_system(state)
   vim.notify("Opened " .. label, vim.log.levels.INFO)
 end
 
+local function open_split(state, command)
+  local node = selected(state)
+  if not node or node.directory then
+    return
+  end
+  M.focus_editor()
+  vim.cmd(command .. " " .. vim.fn.fnameescape(node.path))
+end
+
+local function copy_path(state, absolute)
+  local node = selected(state)
+  if not node then
+    return
+  end
+  local value = absolute and node.path or (vim.fs.relpath(state.root.path, node.path) or node.name)
+  vim.fn.setreg("+", value)
+  vim.fn.setreg('"', value)
+  vim.notify("Copied " .. vim.fn.strtrans(value), vim.log.levels.INFO)
+end
+
 local function create_entry(state)
   local node = selected(state)
   local parent = node.directory and node.path or node.parent
@@ -797,6 +817,10 @@ local function open(root)
   end
   map("<CR>", function() activate(state) end, "Open file or toggle directory")
   map("l", function() activate(state) end, "Open file or toggle directory")
+  map("s", function() open_split(state, "belowright split") end, "Open file in horizontal split")
+  map("S", function() open_split(state, "rightbelow vsplit") end, "Open file in vertical split")
+  map("y", function() copy_path(state, false) end, "Copy relative path")
+  map("Y", function() copy_path(state, true) end, "Copy absolute path")
   map("o", function() open_system(state) end, "Open with system default app")
   map("p", function() preview_image(state) end, "Preview selected image")
   map("h", function()
