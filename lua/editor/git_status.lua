@@ -50,6 +50,7 @@ local function parse(root, output)
     root = root,
     files = {},
     directories = {},
+    ignored = {},
     counts = { staged = 0, worktree = 0, untracked = 0, conflicts = 0 },
   }
   local oid, skip_source
@@ -62,6 +63,9 @@ local function parse(root, output)
       oid = entry:match("^# branch%.oid (.+)$") or oid
     elseif kind == "?" then
       record(snapshot, kind, nil, entry:sub(3))
+    elseif kind == "!" then
+      local path = entry:sub(3):gsub("/$", "")
+      snapshot.ignored[vim.fs.joinpath(root, path)] = true
     elseif paths[kind] then
       local path = entry:match(paths[kind])
       if path then
@@ -121,7 +125,8 @@ local function update(root, repo, force)
       end
     end
     local ok = pcall(vim.system, {
-      "git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--untracked-files=all",
+      "git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind",
+      "--untracked-files=all", "--ignored=matching",
     }, { cwd = root, timeout = 5000 }, vim.schedule_wrap(finish))
     if not ok then
       finish({ code = -1 })
@@ -138,6 +143,12 @@ local function refresh(buf, force)
   if root then
     repositories[root] = repositories[root] or {}
     update(root, repositories[root], force)
+  end
+end
+
+function M.refresh(buf)
+  if vim.fn.executable("git") == 1 then
+    refresh(buf, true)
   end
 end
 

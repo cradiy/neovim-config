@@ -85,7 +85,14 @@ function M.statusline()
     return ""
   end
   if filetype == "editor_tree" then
-    return "%#StatusLine#  Files%=%#EditorPosition# Enter Open   R Refresh "
+    local action, name, running = require("editor.tree").pending_transfer()
+    if action then
+      local hint = running and "Working…" or "v Apply   Esc Cancel"
+      return "%#EditorModeVisual# " .. action .. " %#StatusLine#  %<" .. status_text(name)
+        .. "%=%#EditorPosition# " .. hint .. " "
+    end
+    local filters = vim.o.columns >= 94 and "   H Hidden   I Ignored   R Refresh" or ""
+    return "%#StatusLine#  Files%=%#EditorPosition# a New   r Rename   d Trash   m Move   c Copy   x Cut" .. filters .. " "
   end
 
   local mode = current_mode()

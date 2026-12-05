@@ -3,11 +3,73 @@ local api = vim.api
 local uv = vim.uv
 local project = require("editor.project")
 local git_status = require("editor.git_status")
+local files = require("editor.tree_files")
 local namespace = api.nvim_create_namespace("EditorFileTree")
 local tabs = {}
+local transfer
+
+function M.pending_transfer()
+  if transfer then
+    return transfer.action, transfer.name, transfer.running
+  end
+end
 
 local function is_open(state)
   return state and state.win and api.nvim_win_is_valid(state.win) and api.nvim_win_get_buf(state.win) == state.buf
+end
+
+local function root_node(path)
+  return { path = path, real = uv.fs_realpath(path) or path, name = vim.fs.basename(path), directory = true }
+end
+
+local function filter_labels(state)
+  if state.show_hidden and state.show_ignored then
+    return "H  I"
+  end
+  return state.show_hidden and "H" or state.show_ignored and "I" or ""
+end
+
+function M.tabline_header()
+  local state = tabs[api.nvim_get_current_tabpage()]
+  local title = "Files"
+  if not is_open(state) then
+    return title
+  end
+  local filters = filter_labels(state)
+  if filters == "" then
+    return title
+  end
+  local width = api.nvim_win_get_width(state.win) - 2
+  return title .. string.rep(" ", math.max(1, width - #title - #filters)) .. filters
+end
+
+local function top_window(layout)
+  while layout[1] == "col" do
+    layout = layout[2][1]
+  end
+  return layout
+end
+
+local function uses_tabline_heading(state)
+  if vim.o.showtabline ~= 2 or vim.o.tabline ~= "%!v:lua.nvim_bufferline()" then
+    return false
+  end
+  local tab = api.nvim_win_get_tabpage(state.win)
+  local layout = top_window(vim.fn.winlayout(api.nvim_tabpage_get_number(tab)))
+  if layout[1] ~= "row" then
+    return false
+  end
+  local splits = layout[2]
+  local left, right = top_window(splits[1]), top_window(splits[#splits])
+  return (left[1] == "leaf" and left[2] == state.win) or (right[1] == "leaf" and right[2] == state.win)
+end
+
+local function update_heading(state)
+  local heading = uses_tabline_heading(state) and ""
+    or "%#EditorSidebarTitle# Files%=" .. filter_labels(state) .. " "
+  if vim.wo[state.win].winbar ~= heading then
+    vim.wo[state.win].winbar = heading
+  end
 end
 
 local function children(state, directory)
@@ -22,7 +84,7 @@ local function children(state, directory)
     if not name then
       break
     end
-    if not vim.tbl_contains(project.excluded, name) then
+    if name ~= ".git" then
       local path = vim.fs.joinpath(directory.path, name)
       local real = vim.fs.joinpath(directory.real, name)
       if kind == "link" then
@@ -75,10 +137,21 @@ local function render(state, target)
   target = target or (previous and previous.path)
   local lines, rows, highlights, badges = {}, {}, {}, {}
   local repo = git_status.for_path(state.root.path)
+  local ignored = repo and repo.ignored or {}
+  local root_ignored = ignored[state.root.path]
+  if repo and state.root.path ~= repo.root and not root_ignored then
+    for parent in vim.fs.parents(state.root.path) do
+      if parent == repo.root or ignored[parent] then
+        root_ignored = ignored[parent]
+        break
+      end
+    end
+  end
   local width = api.nvim_win_get_width(state.win)
-  local target_row = 1
+  local target_row, parent_row = nil, 1
+  update_heading(state)
 
-  local function add(node, depth)
+  local function add(node, depth, is_ignored)
     local row = #lines + 1
     local active = node.path == state.current
     local arrow = node.directory and (state.expanded[node.path] and "▾ " or "▸ ") or "  "
@@ -98,25 +171,37 @@ local function render(state, target)
     end
     lines[row] = label .. name
     rows[row] = node
+    local text_group = node.directory and "EditorSidebarDirectory" or "EditorSidebar"
+    if active then
+      text_group = "EditorSidebarCurrent"
+    elseif is_ignored then
+      text_group = "EditorSidebarMuted"
+    end
     highlights[row] = {
       { #indent, #prefix, "EditorSidebarMuted" },
       { #prefix, #prefix + #icon, icon_highlight },
-      { #label, -1, active and "EditorSidebarCurrent" or (node.directory and "EditorSidebarDirectory" or "EditorSidebar") },
+      { #label, -1, text_group },
     }
     if active then
       table.insert(highlights[row], { 0, #"▎", "EditorSidebarCurrent" })
     end
     if node.path == target then
       target_row = row
+    elseif target and node.directory and vim.startswith(target, node.path .. "/") then
+      parent_row = row
     end
     if node.directory and state.expanded[node.path] then
       for _, child in ipairs(children(state, node)) do
-        add(child, depth + 1)
+        local hidden = child.name:sub(1, 1) == "."
+        local ignored_child = is_ignored or ignored[child.path]
+        if (state.show_hidden or not hidden) and (state.show_ignored or not ignored_child) then
+          add(child, depth + 1, ignored_child)
+        end
       end
     end
   end
 
-  add(state.root, 0)
+  add(state.root, 0, root_ignored)
   state.rows = rows
   vim.bo[state.buf].modifiable = true
   api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
@@ -134,7 +219,7 @@ local function render(state, target)
       hl_mode = "combine",
     })
   end
-  api.nvim_win_set_cursor(state.win, { target_row, 0 })
+  api.nvim_win_set_cursor(state.win, { target_row or parent_row, 0 })
 end
 
 local function follow(state)
@@ -147,7 +232,7 @@ local function follow(state)
   local relative = path ~= "" and vim.fs.relpath(state.root.path, path)
   if relative then
     for part in relative:gmatch("[^/]+") do
-      if vim.tbl_contains(project.excluded, part) then
+      if part == ".git" then
         relative = nil
         break
       end
@@ -183,22 +268,270 @@ function M.focus_editor()
   end
 end
 
-local function activate(state, enter_directory)
+local function activate(state)
   local node = selected(state)
   if node.directory then
-    if enter_directory and state.expanded[node.path] then
-      local row = api.nvim_win_get_cursor(state.win)[1]
-      if state.rows[row + 1] and state.rows[row + 1].parent == node.path then
-        api.nvim_win_set_cursor(state.win, { row + 1, 0 })
-      end
-    else
-      state.expanded[node.path] = not state.expanded[node.path]
-      render(state)
-    end
+    state.expanded[node.path] = not state.expanded[node.path]
+    render(state)
     return
   end
   M.focus_editor()
   vim.cmd("edit " .. vim.fn.fnameescape(node.path))
+end
+
+local function create_entry(state)
+  local node = selected(state)
+  local parent = node.directory and node.path or node.parent
+  vim.ui.input({ prompt = "New file or folder (end with /): " }, function(input)
+    if not input or input == "" or not is_open(state) then
+      return
+    end
+    local directory = input:sub(-1) == "/"
+    local name = directory and input:sub(1, -2) or input
+    if not files.valid_name(name) then
+      vim.notify("Enter a single file or folder name", vim.log.levels.WARN)
+      return
+    end
+    local path = vim.fs.joinpath(parent, name)
+    local ok, err = files.create(path, directory)
+    if not ok then
+      vim.notify(err, vim.log.levels.ERROR)
+      return
+    end
+    state.expanded[parent] = true
+    state.children[parent] = nil
+    render(state, path)
+    git_status.refresh(state.buf)
+    if not directory then
+      M.focus_editor()
+      vim.cmd.edit(vim.fn.fnameescape(path))
+    end
+  end)
+end
+
+local function update_renamed_trees(origin, source, target)
+  for _, state in pairs(tabs) do
+    local new_root = files.rebase(state.root.path, source, target)
+    if new_root or vim.fs.relpath(state.root.path, source) or vim.fs.relpath(state.root.path, target) then
+      local entry = is_open(state) and selected(state)
+      local cursor_path = state == origin and target or entry and (files.rebase(entry.path, source, target) or entry.path)
+      if new_root then
+        state.root = root_node(new_root)
+      end
+      local expanded = {}
+      for path in pairs(state.expanded) do
+        expanded[files.rebase(path, source, target) or path] = true
+      end
+      state.expanded, state.children = expanded, {}
+      state.current = state.current and (files.rebase(state.current, source, target) or state.current)
+      if is_open(state) then
+        vim.b[state.buf].editor_project_root = state.root.path
+        render(state, cursor_path)
+        git_status.refresh(state.buf)
+      end
+    end
+  end
+end
+
+local function rename_entry(state)
+  local node = selected(state)
+  if not node.parent then
+    vim.notify("Select a file or folder inside the project", vim.log.levels.WARN)
+    return
+  end
+  vim.ui.input({ prompt = "Rename to: ", default = node.name }, function(name)
+    if not name or name == "" or name == node.name or not is_open(state) then
+      return
+    end
+    if not files.valid_name(name) then
+      vim.notify("Enter a single file or folder name", vim.log.levels.WARN)
+      return
+    end
+    local target = vim.fs.joinpath(node.parent, name)
+    local renamed, err = files.rename(node.path, target)
+    if renamed then
+      update_renamed_trees(state, node.path, target)
+    end
+    if err then
+      vim.notify(err, vim.log.levels.ERROR)
+    end
+  end)
+end
+
+local function confirmation(title, destination, callback)
+  Snacks.picker.select({ "No", "Yes" }, {
+    prompt = title,
+    snacks = {
+      prompt = "❯ ",
+      layout = {
+        hidden = { "preview" },
+        layout = {
+          backdrop = false,
+          width = 0.6,
+          min_width = 36,
+          max_width = 76,
+          height = 4,
+          box = "vertical",
+          border = "rounded",
+          title = "{title}",
+          title_pos = "center",
+          footer = destination,
+          footer_pos = "left",
+          wo = { winhighlight = "FloatBorder:EditorConfirmBorder,FloatTitle:EditorConfirmTitle,FloatFooter:EditorConfirmTitle" },
+          { win = "input", height = 1, border = "bottom", wo = { winhighlight = "FloatBorder:EditorConfirmBorder" } },
+          { win = "list", height = 2, border = "none" },
+        },
+      },
+    },
+  }, function(choice)
+    callback(choice == "Yes")
+  end)
+end
+
+local function display_path(path)
+  return vim.fn.strtrans(vim.fn.fnamemodify(path, ":~:."))
+end
+
+local function trash(state, node, target)
+  local moved, err = files.trash(node.path)
+  if moved then
+    local function removed(path)
+      return path and (path == node.path or (node.directory and vim.startswith(path, node.path .. "/")))
+    end
+    for _, tree in pairs(tabs) do
+      if removed(tree.root.path) then
+        tree.root = root_node(node.parent)
+        tree.expanded = { [node.parent] = true }
+        tree.children, tree.current = {}, nil
+        if is_open(tree) then
+          vim.b[tree.buf].editor_project_root = node.parent
+          render(tree, node.parent)
+          git_status.refresh(tree.buf)
+        end
+      elseif vim.fs.relpath(tree.root.path, node.path) then
+        tree.children = {}
+        for path in pairs(tree.expanded) do
+          if removed(path) then
+            tree.expanded[path] = nil
+          end
+        end
+        if removed(tree.current) then
+          tree.current = nil
+        end
+        if is_open(tree) then
+          render(tree, tree == state and target or nil)
+        end
+      end
+    end
+    if is_open(state) then
+      git_status.refresh(state.buf)
+    end
+  end
+  if err then
+    vim.notify(err, vim.log.levels.ERROR)
+  end
+end
+
+local function trash_entry(state)
+  local node = selected(state)
+  if not node.parent then
+    vim.notify("Select a file or folder inside the project", vim.log.levels.WARN)
+    return
+  end
+  local row = api.nvim_win_get_cursor(state.win)[1]
+  local next_row = row + 1
+  while state.rows[next_row] and vim.startswith(state.rows[next_row].path, node.path .. "/") do
+    next_row = next_row + 1
+  end
+  local next_entry, previous_entry = state.rows[next_row], state.rows[row - 1]
+  local target = next_entry and next_entry.parent == node.parent and next_entry.path
+    or previous_entry and previous_entry.parent == node.parent and previous_entry.path
+    or node.parent
+  local name = vim.fn.strtrans(node.name) .. (node.directory and "/" or "")
+  confirmation("Delete " .. name .. "?", nil, function(confirmed)
+    if confirmed and is_open(state) then
+      trash(state, node, target)
+    end
+  end)
+end
+
+local function stage_transfer(state, action)
+  if transfer and transfer.running then
+    return
+  end
+  local node = selected(state)
+  if not node.parent then
+    vim.notify("Select a file or folder inside the project", vim.log.levels.WARN)
+    return
+  end
+  transfer = { action = action, path = node.path, name = node.name }
+  vim.cmd.redrawstatus()
+end
+
+local function cancel_transfer()
+  if transfer and not transfer.running then
+    transfer = nil
+    vim.cmd.redrawstatus()
+  end
+end
+
+local function refresh_copied_entry(origin, parent, target)
+  for _, state in pairs(tabs) do
+    if vim.fs.relpath(state.root.path, target) then
+      state.children[parent] = nil
+      if is_open(state) then
+        render(state, state == origin and target or nil)
+        git_status.refresh(state.buf)
+      end
+    end
+  end
+end
+
+local function execute_transfer(state, pending, parent, target)
+  local copying = pending.action == "Copy"
+  pending.running = true
+  vim.cmd.redrawstatus()
+  files.transfer(pending.path, target, copying, function(ok, err)
+    if ok then
+      transfer = nil
+      state.expanded[parent] = true
+      if copying then
+        refresh_copied_entry(state, parent, target)
+      else
+        update_renamed_trees(state, pending.path, target)
+      end
+    else
+      pending.running = false
+    end
+    if err then
+      vim.notify(err, vim.log.levels.ERROR)
+    end
+    vim.cmd.redrawstatus()
+  end)
+end
+
+local function apply_transfer(state)
+  local pending = transfer
+  if not pending or pending.running then
+    return
+  end
+  local node = selected(state)
+  local parent = node.directory and node.path or node.parent
+  local target = vim.fs.joinpath(parent, pending.name)
+  if pending.action == "Copy" then
+    execute_transfer(state, pending, parent, target)
+    return
+  end
+  confirmation(pending.action .. " " .. vim.fn.strtrans(pending.name) .. "?", " → " .. display_path(parent) .. " ", function(confirmed)
+    if transfer ~= pending then
+      return
+    end
+    if confirmed and is_open(state) then
+      execute_transfer(state, pending, parent, target)
+    else
+      cancel_transfer()
+    end
+  end)
 end
 
 local toggle
@@ -208,7 +541,7 @@ local function open(root)
   local state = tabs[tab]
   if not state or state.root.path ~= root then
     state = {
-      root = { path = root, real = uv.fs_realpath(root) or root, name = vim.fs.basename(root), directory = true },
+      root = root_node(root),
       expanded = { [root] = true },
     }
     tabs[tab] = state
@@ -232,7 +565,6 @@ local function open(root)
     wrap = false,
     cursorline = true,
     winfixwidth = true,
-    winbar = "%#EditorSidebarTitle#  Files%*",
     winhighlight = "Normal:EditorSidebar,NormalNC:EditorSidebar,CursorLine:EditorSidebarCursor,EndOfBuffer:EditorSidebar",
   }
   for name, value in pairs(options) do
@@ -242,8 +574,8 @@ local function open(root)
   local function map(key, action, desc)
     vim.keymap.set("n", key, action, { buffer = state.buf, desc = desc })
   end
-  map("<CR>", function() activate(state, false) end, "Open file or toggle directory")
-  map("l", function() activate(state, true) end, "Open file or enter directory")
+  map("<CR>", function() activate(state) end, "Open file or toggle directory")
+  map("l", function() activate(state) end, "Open file or toggle directory")
   map("h", function()
     local node = selected(state)
     if state.expanded[node.path] then
@@ -253,9 +585,28 @@ local function open(root)
       render(state, node.parent)
     end
   end, "Collapse directory or select parent")
+  map("a", function() create_entry(state) end, "Create file or folder")
+  map("r", function() rename_entry(state) end, "Rename file or folder")
+  map("d", function() trash_entry(state) end, "Move file or folder to Trash")
+  map("m", function() stage_transfer(state, "Move") end, "Mark for moving")
+  map("c", function() stage_transfer(state, "Copy") end, "Mark for copying")
+  map("x", function() stage_transfer(state, "Cut") end, "Cut file or folder")
+  map("v", function() apply_transfer(state) end, "Apply marked operation here")
+  map("<Esc>", cancel_transfer, "Cancel marked operation")
+  map("H", function()
+    state.show_hidden = not state.show_hidden
+    render(state)
+    vim.cmd.redrawtabline()
+  end, "Toggle hidden files")
+  map("I", function()
+    state.show_ignored = not state.show_ignored
+    render(state)
+    vim.cmd.redrawtabline()
+  end, "Toggle Git-ignored files")
   map("R", function()
     state.children = {}
     render(state)
+    git_status.refresh(state.buf)
   end, "Refresh tree")
   map("q", toggle, "Close tree")
   follow(state)
@@ -280,6 +631,26 @@ end
 function M.setup()
   vim.keymap.set("n", "<leader>e", toggle, { desc = "Toggle file tree" })
   local group = api.nvim_create_augroup("EditorFileTree", { clear = true })
+  local function refresh_heading(event)
+    vim.schedule(function()
+      local state = tabs[api.nvim_get_current_tabpage()]
+      if is_open(state) then
+        if event.event == "BufDelete" then
+          vim.cmd.redrawtabline()
+        end
+        update_heading(state)
+      end
+    end)
+  end
+  api.nvim_create_autocmd({ "BufDelete", "TabEnter", "WinNew", "WinClosed" }, {
+    group = group,
+    callback = refresh_heading,
+  })
+  api.nvim_create_autocmd("OptionSet", {
+    group = group,
+    pattern = { "showtabline", "tabline" },
+    callback = refresh_heading,
+  })
   api.nvim_create_autocmd("User", {
     group = group,
     pattern = "EditorGitStatusUpdated",

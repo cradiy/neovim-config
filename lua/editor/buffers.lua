@@ -36,7 +36,15 @@ function M.setup()
       separator_style = { " ", " " },
       modified_icon = "●",
       max_name_length = 24,
-      offsets = { { filetype = "editor_tree", text = "", highlight = "EditorSidebar", separator = true } },
+      offsets = {
+        {
+          filetype = "editor_tree",
+          text = tree.tabline_header,
+          text_align = "left",
+          highlight = "EditorSidebarTitle",
+          separator = true,
+        },
+      },
     },
     highlights = {
       fill = { bg = colors.mantle },
