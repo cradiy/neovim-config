@@ -47,6 +47,7 @@ local plugins = {
   { name = "plenary.nvim", src = "https://github.com/nvim-lua/plenary.nvim", version = "74b06c6c75e4eeb3108ec01852001636d85a932b" },
   { name = "yazi.nvim", src = "https://github.com/mikavilpas/yazi.nvim", version = "7514be498c56f2a57e5a72faf55c517b9576665b" },
   { name = "nvim-treesitter", src = "https://github.com/nvim-treesitter/nvim-treesitter", version = "8b98b4470eb326f1c7b50dae79f8c963568e5720" },
+  { name = "nvim-treesitter-context", src = "https://github.com/nvim-treesitter/nvim-treesitter-context", version = "67f432e59ebddc2a65535b81750cb68e73d11e01" },
   { name = "todo-comments.nvim", src = "https://github.com/folke/todo-comments.nvim", version = "31e3c38ce9b29781e4422fc0322eb0a21f4e8668" },
   { name = "markview.nvim", src = "https://github.com/OXY2DEV/markview.nvim", version = "5d9fc2aa6dd1c2fbdc7a68bc79b300e9967b21ff" },
   { name = "flash.nvim", src = "https://github.com/folke/flash.nvim", version = "5f0f270fdc7c5b0c21d903ee85b9cb06f2ac636a" },

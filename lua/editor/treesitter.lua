@@ -154,6 +154,57 @@ local function ensure_for_buffer(ts, buf)
   end))
 end
 
+function M.foldtext()
+  local buf = vim.api.nvim_get_current_buf()
+  local lnum = vim.v.foldstart - 1
+  local count = vim.v.foldend - vim.v.foldstart + 1
+  local raw = vim.api.nvim_buf_get_lines(buf, lnum, lnum + 1, false)[1] or ""
+  local tab_spaces = string.rep(" ", vim.bo[buf].tabstop)
+  local chunks = {}
+
+  if vim.treesitter.highlighter.active[buf] and #raw > 0 then
+    local col = 0
+    local current_hl
+    local current_buf = {}
+    local function flush()
+      if #current_buf > 0 then
+        chunks[#chunks + 1] = { table.concat(current_buf), current_hl or "Folded" }
+        current_buf = {}
+      end
+    end
+    while col < #raw do
+      local ch = raw:sub(col + 1, col + 1)
+      local char_len = 1
+      local byte = ch:byte()
+      if byte >= 240 then
+        char_len = 4
+      elseif byte >= 224 then
+        char_len = 3
+      elseif byte >= 192 then
+        char_len = 2
+      end
+      local token = raw:sub(col + 1, col + char_len)
+      local display = token == "\t" and tab_spaces or token
+      local caps = vim.treesitter.get_captures_at_pos(buf, lnum, col)
+      local cap = caps and caps[#caps]
+      local hl = cap and ("@" .. cap.capture .. "." .. cap.lang) or "Folded"
+      if hl ~= current_hl then
+        flush()
+        current_hl = hl
+      end
+      current_buf[#current_buf + 1] = display
+      col = col + char_len
+    end
+    flush()
+  else
+    chunks[#chunks + 1] = { raw:gsub("\t", tab_spaces), "Folded" }
+  end
+
+  chunks[#chunks + 1] = { "  ", "Folded" }
+  chunks[#chunks + 1] = { (" 󰁂 %d lines "):format(count), "EditorFoldBadge" }
+  return chunks
+end
+
 function M.setup()
   local ts = require("nvim-treesitter")
   ts.setup({
@@ -220,6 +271,31 @@ function M.setup()
       ensure_for_buffer(ts, buf)
     end
   end
+
+  vim.o.foldtext = "v:lua.require'editor.treesitter'.foldtext()"
+
+  local context = require("treesitter-context")
+  context.setup({
+    enable = true,
+    max_lines = 3,
+    min_window_height = 18,
+    multiline_threshold = 1,
+    trim_scope = "outer",
+    mode = "cursor",
+  })
+  Snacks.toggle({
+    name = "Sticky Context",
+    get = function()
+      return context.enabled()
+    end,
+    set = function(state)
+      if state then
+        context.enable()
+      else
+        context.disable()
+      end
+    end,
+  }):map("<leader>uc")
 end
 
 return M

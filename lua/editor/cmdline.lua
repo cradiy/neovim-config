@@ -22,7 +22,7 @@ function M.setup()
 
   require("noice").setup({
     cmdline = { format = { cmdline = { icon = "❯", title = " Cmdline " } } },
-    presets = { bottom_search = true, long_message_to_split = true },
+    presets = { bottom_search = true, long_message_to_split = true, lsp_doc_border = true },
     messages = { view = "mini", view_search = "virtualtext" },
     notify = { enabled = false },
     lsp = {
@@ -30,11 +30,9 @@ function M.setup()
       hover = {
         enabled = true,
         silent = true,
-        opts = { border = "rounded" },
       },
       signature = {
         enabled = true,
-        opts = { border = "rounded" },
       },
       message = { enabled = true },
     },
@@ -52,6 +50,11 @@ function M.setup()
       },
     },
     views = {
+      hover = {
+        border = { style = "rounded", padding = { 0, 1 } },
+        position = { row = 2, col = 2 },
+        size = { max_height = 14, max_width = 88 },
+      },
       cmdline_popup = {
         position = { row = 2, col = "50%" },
         size = { width = "54%", height = "auto" },

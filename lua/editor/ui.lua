@@ -100,6 +100,23 @@ local function status_meta_pill(buf)
   local sw = vim.bo[buf].shiftwidth > 0 and vim.bo[buf].shiftwidth or vim.bo[buf].tabstop
   local indent = vim.bo[buf].expandtab and (sw .. "sp") or (vim.bo[buf].tabstop .. "tab")
   parts[#parts + 1] = "%#EditorStatusMeta#" .. indent
+  if vim.o.columns >= 96 then
+    local clients = vim.lsp.get_clients({ bufnr = buf })
+    if #clients > 0 then
+      local names = {}
+      for _, client in ipairs(clients) do
+        if client.name and not vim.tbl_contains(names, client.name) then
+          names[#names + 1] = client.name
+          if #names == 2 then
+            break
+          end
+        end
+      end
+      if #names > 0 then
+        parts[#parts + 1] = "%#EditorStatusLsp#󰒋 " .. status_text(table.concat(names, ","))
+      end
+    end
+  end
   if vim.o.columns >= 108 then
     local enc = vim.bo[buf].fileencoding
     if enc == "" then
@@ -345,6 +362,83 @@ local function normal_editor_windows()
   return list
 end
 
+local symbol_kinds = {
+  function_declaration = "󰊕",
+  function_definition = "󰊕",
+  function_item = "󰊕",
+  local_function = "󰊕",
+  method_declaration = "󰊕",
+  method_definition = "󰊕",
+  class_declaration = "",
+  class_definition = "",
+  struct_item = "󰆼",
+  struct_specifier = "󰆼",
+  impl_item = "",
+  trait_item = "",
+  interface_declaration = "",
+  enum_item = "",
+  enum_declaration = "",
+  mod_item = "",
+  module = "",
+  atx_heading = "󰉫",
+}
+
+local function extract_symbol_name(buf, node, kind)
+  if kind == "atx_heading" then
+    local row = node:start()
+    local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
+    return vim.trim(line:gsub("^#+%s*", ""))
+  end
+  local target = node:field("name")[1] or (kind == "impl_item" and node:field("type")[1])
+  if not target then
+    return nil
+  end
+  local ok, text = pcall(vim.treesitter.get_node_text, target, buf)
+  if not ok or not text then
+    return nil
+  end
+  text = vim.trim(text:gsub("%s+", " "))
+  return text ~= "" and text or nil
+end
+
+local function winbar_symbols(buf, win)
+  if not vim.treesitter.highlighter.active[buf] or vim.api.nvim_win_get_width(win) < 56 then
+    return ""
+  end
+  local cursor = vim.api.nvim_win_get_cursor(win)
+  local ok, node = pcall(vim.treesitter.get_node, { bufnr = buf, pos = { cursor[1] - 1, cursor[2] } })
+  if not ok or not node then
+    return ""
+  end
+  local found = {}
+  while node do
+    local kind = node:type()
+    local icon = symbol_kinds[kind]
+    if icon then
+      local name = extract_symbol_name(buf, node, kind)
+      if name then
+        if vim.fn.strdisplaywidth(name) > 26 then
+          name = vim.fn.strcharpart(name, 0, 25, true) .. "…"
+        end
+        table.insert(found, 1, { icon = icon, name = name })
+        if #found == 2 then
+          break
+        end
+      end
+    end
+    node = node:parent()
+  end
+  if #found == 0 then
+    return ""
+  end
+  local segs = {}
+  for _, item in ipairs(found) do
+    segs[#segs + 1] = "%#EditorWinbarSep#  %#EditorWinbarSymbolIcon#" .. item.icon
+      .. " %#EditorWinbarSymbol#" .. status_text(item.name)
+  end
+  return table.concat(segs)
+end
+
 function M.winbar()
   local win = tonumber(vim.g.statusline_winid) or vim.api.nvim_get_current_win()
   if not is_normal_editor_win(win) then
@@ -405,8 +499,10 @@ function M.winbar()
     end
   end
 
+  local symbol = active and winbar_symbols(buf, win) or ""
+
   return mark .. "%#" .. base_hl .. "#" .. icon .. " %<" .. prefix
-    .. "%#" .. file_hl .. "#" .. status_text(name) .. mod .. git_mark .. "%#" .. base_hl .. "#" .. diag
+    .. "%#" .. file_hl .. "#" .. status_text(name) .. mod .. git_mark .. symbol .. "%#" .. base_hl .. "#" .. diag
 end
 
 local function update_winbars()
@@ -453,7 +549,7 @@ function M.setup()
       vim.hl.on_yank({ higroup = "EditorYank", timeout = 160 })
     end,
   })
-  vim.api.nvim_create_autocmd({ "RecordingEnter", "RecordingLeave" }, {
+  vim.api.nvim_create_autocmd({ "RecordingEnter", "RecordingLeave", "LspAttach", "LspDetach" }, {
     group = chrome,
     callback = function()
       vim.schedule(function()
