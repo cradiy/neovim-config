@@ -55,10 +55,11 @@ function M.setup()
     },
     custom_highlights = function(c)
       local popup = "#21262f"
+      local inactive_bg = blend(c.mantle, c.base, 0.45)
       local accent = { fg = c.blue, bold = true }
       local highlights = {
         Normal = { fg = c.text, bg = c.base },
-        NormalNC = { fg = blend(c.text, c.overlay1, 0.84), bg = blend(c.mantle, c.base, 0.45) },
+        NormalNC = { fg = blend(c.text, c.overlay1, 0.84), bg = inactive_bg },
         NormalFloat = { fg = c.text, bg = popup },
         FloatBorder = { fg = c.surface2, bg = popup },
         FloatTitle = { fg = c.blue, bg = popup, bold = true },
@@ -90,7 +91,11 @@ function M.setup()
         StatusLine = { fg = c.text, bg = c.mantle },
         EditorPosition = { fg = c.overlay1, bg = c.mantle },
         EditorStatusEdge = { fg = c.surface0, bg = c.mantle },
+        EditorPillEdge = { fg = c.surface0, bg = c.mantle },
+        EditorRecordingPillEdge = { fg = c.red, bg = c.mantle },
         EditorStatusPath = { fg = c.overlay1, bg = c.surface0 },
+        EditorStatusMeta = { fg = c.overlay1, bg = c.surface0 },
+        EditorStatusSep = { fg = c.surface2, bg = c.surface0 },
         EditorStatusFile = { fg = c.text, bg = c.surface0, bold = true },
         EditorStatusModified = { fg = c.yellow, bg = c.surface0 },
         EditorStatusRecording = { fg = c.crust, bg = c.red, bold = true },
@@ -99,14 +104,30 @@ function M.setup()
         EditorStatusDiagWarn = { fg = c.yellow, bg = c.surface0, bold = true },
         EditorStatusDiagInfo = { fg = c.blue, bg = c.surface0 },
         EditorStatusDiagHint = { fg = c.teal, bg = c.surface0 },
-        EditorBranch = { fg = c.blue, bg = c.surface0 },
+        EditorBranch = { fg = c.blue, bg = c.surface0, bold = true },
         GitSignsCurrentLineBlame = { fg = c.overlay0 },
         GitSignsChange = { fg = c.blue },
         GitSignsChangedelete = { fg = c.red },
         SnacksDashboardHeader = accent,
+        SnacksDashboardTitle = accent,
         SnacksDashboardDesc = { fg = c.text },
-        SnacksDashboardIcon = { fg = c.overlay1 },
-        SnacksDashboardKey = accent,
+        SnacksDashboardIcon = { fg = c.blue },
+        SnacksDashboardKey = { fg = c.peach, bold = true },
+        SnacksDashboardFile = { fg = c.text },
+        SnacksDashboardDir = { fg = c.overlay1 },
+        SnacksDashboardFooter = { fg = c.overlay0, italic = true },
+        SnacksDashboardSpecial = { fg = c.mauve, bold = true },
+        WinBar = { link = "EditorWinbar" },
+        WinBarNC = { link = "EditorWinbarNC" },
+        EditorWinbar = { fg = c.overlay1, bg = c.base },
+        EditorWinbarMark = { fg = c.blue, bg = c.base },
+        EditorWinbarSep = { fg = c.surface2, bg = c.base },
+        EditorWinbarFile = { fg = c.text, bg = c.base, bold = true },
+        EditorWinbarModified = { fg = c.yellow, bg = c.base },
+        EditorWinbarNC = { fg = c.overlay0, bg = inactive_bg },
+        EditorWinbarFileNC = { fg = c.overlay1, bg = inactive_bg },
+        EditorWinbarSepNC = { fg = c.surface1, bg = inactive_bg },
+        EditorWinbarModifiedNC = { fg = c.yellow, bg = inactive_bg },
         SnacksPickerDir = { fg = c.overlay1 },
         SnacksPickerPrompt = accent,
         SnacksPickerMatch = accent,
@@ -185,12 +206,14 @@ function M.setup()
       }) do
         highlights["EditorGit" .. state] = { fg = color }
         highlights["EditorGitStatus" .. state] = { fg = color, bg = c.surface0 }
+        highlights["EditorGitWinbar" .. state] = { fg = color, bg = c.base }
       end
       for style, color in pairs(accents) do
         local tone = c[color]
         local line = blend(tone, c.base, 0.065)
         highlights["EditorMode" .. style] = { fg = c.crust, bg = tone, bold = true }
         highlights["EditorModeEdge" .. style] = { fg = tone, bg = c.surface0 }
+        highlights["EditorModePillEdge" .. style] = { fg = tone, bg = c.mantle }
         highlights["EditorRuler" .. style] = { fg = tone, bg = c.surface0, bold = true }
         highlights["EditorLine" .. style] = { bg = line }
         highlights["EditorLineNumber" .. style] = { fg = tone, bold = true }
@@ -202,7 +225,12 @@ function M.setup()
   vim.api.nvim_create_autocmd("ColorScheme", {
     group = vim.api.nvim_create_augroup("EditorBackground", { clear = true }),
     callback = function()
-      for _, name in ipairs({ "Normal", "NormalNC", "SignColumn", "FoldColumn", "EditorTerminal" }) do
+      for _, name in ipairs({
+        "Normal", "NormalNC", "SignColumn", "FoldColumn", "EditorTerminal",
+        "EditorWinbar", "EditorWinbarMark", "EditorWinbarSep", "EditorWinbarFile", "EditorWinbarModified",
+        "EditorWinbarNC", "EditorWinbarFileNC", "EditorWinbarSepNC", "EditorWinbarModifiedNC",
+        "EditorGitWinbarStaged", "EditorGitWinbarWorktree", "EditorGitWinbarUntracked", "EditorGitWinbarConflict",
+      }) do
         background[name] = vim.api.nvim_get_hl(0, { name = name })
       end
       apply_background()

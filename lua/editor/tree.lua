@@ -854,6 +854,8 @@ toggle = function()
   end
 end
 
+M.toggle = toggle
+
 function M.setup()
   vim.keymap.set("n", "<leader>e", toggle, { desc = "Toggle file tree" })
   local group = api.nvim_create_augroup("EditorFileTree", { clear = true })

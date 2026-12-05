@@ -53,14 +53,23 @@ local git_counts = {
   { "conflicts", "Conflict", "!" },
 }
 
-local function status_git(buf)
+local function pill(content, edge_hl)
+  edge_hl = edge_hl or "EditorPillEdge"
+  return ("%%#%s#%s%%#%s#%%#StatusLine#"):format(edge_hl, content, edge_hl)
+end
+
+local function status_git_pill(buf)
   if vim.o.columns < 56 then
     return ""
   end
   local repo = git_status.for_buffer(buf)
   local branch = repo and repo.branch or vim.b[buf].gitsigns_head
   if not branch or branch == "" then
-    return ""
+    local root = vim.fs.basename(project.buffer_root(buf))
+    if root == "" then
+      return ""
+    end
+    return pill("%#EditorStatusMeta# 󱉭 " .. status_text(root) .. " ")
   end
 
   local width = math.min(24, math.floor(vim.o.columns / 4))
@@ -73,8 +82,37 @@ local function status_git(buf)
       end
     end
   end
-  parts[#parts + 1] = "%#EditorStatusPath# │"
-  return table.concat(parts)
+  parts[#parts + 1] = " "
+  return pill(table.concat(parts))
+end
+
+local function status_meta_pill(buf)
+  if vim.o.columns < 72 or vim.bo[buf].buftype ~= "" then
+    return ""
+  end
+  local parts = {}
+  local ft = vim.bo[buf].filetype
+  if ft ~= "" then
+    local name = vim.fs.basename(vim.api.nvim_buf_get_name(buf))
+    local icon = name ~= "" and MiniIcons.get("file", name) or MiniIcons.get("filetype", ft)
+    parts[#parts + 1] = "%#EditorStatusFile#" .. icon .. " " .. status_text(ft)
+  end
+  local sw = vim.bo[buf].shiftwidth > 0 and vim.bo[buf].shiftwidth or vim.bo[buf].tabstop
+  local indent = vim.bo[buf].expandtab and (sw .. "sp") or (vim.bo[buf].tabstop .. "tab")
+  parts[#parts + 1] = "%#EditorStatusMeta#" .. indent
+  if vim.o.columns >= 108 then
+    local enc = vim.bo[buf].fileencoding
+    if enc == "" then
+      enc = vim.o.encoding
+    end
+    local ff = vim.bo[buf].fileformat
+    local meta = enc .. (ff ~= "unix" and (" · " .. ff) or "")
+    parts[#parts + 1] = "%#EditorStatusMeta#" .. status_text(meta)
+  end
+  if #parts == 0 then
+    return ""
+  end
+  return pill("%#EditorStatusMeta# " .. table.concat(parts, " %#EditorStatusSep#· ") .. " ")
 end
 
 local function keycap(key, desc, active, key_group)
@@ -108,7 +146,7 @@ end
 
 local function tree_selected_segment(info)
   if not info or vim.o.columns < 64 then
-    return "%#EditorStatusPath# %#EditorStatusEdge#"
+    return ""
   end
   local icon
   if info.is_root then
@@ -121,7 +159,7 @@ local function tree_selected_segment(info)
     icon = MiniIcons.get("file", info.name)
   end
   local dir_prefix = ""
-  if info.dir ~= "" and vim.o.columns >= 80 then
+  if info.dir ~= "" and vim.o.columns >= 96 then
     local max_dir = math.min(26, math.floor(vim.o.columns / 5))
     dir_prefix = ("%%.%d(%s%%)"):format(max_dir, status_text(info.dir))
   end
@@ -137,64 +175,58 @@ local function tree_selected_segment(info)
       git_badge = (" %%#EditorGitStatus%s#%s"):format(state_name, symbol)
     end
   end
-  return "%#EditorStatusPath# " .. icon .. " %<" .. dir_prefix .. "%#EditorStatusFile#" .. name
-    .. suffix .. git_badge .. " %#EditorStatusEdge#"
+  return " " .. pill("%#EditorStatusPath# " .. icon .. " %<" .. dir_prefix .. "%#EditorStatusFile#" .. name
+    .. suffix .. git_badge .. " ")
 end
 
 local function tree_statusline()
   local tree = require("editor.tree")
   local info = tree.selected_info()
-  local counter = info and ("%#EditorStatusEdge#%#EditorRulerNormal# " .. info.row .. "/" .. info.total .. " ") or ""
+  local counter = info and pill("%#EditorRulerNormal# " .. info.row .. "/" .. info.total .. " ") or ""
   local action, name, running = tree.pending_transfer()
   if action then
     local right_hint = running and "%#EditorTreeHintDesc#Working…"
       or (keycap("v", "Apply", false, "EditorTreeHintKeyAccent") .. "  " .. keycap("Esc", "Cancel"))
-    local counter_visual = info and ("%#EditorStatusEdge#%#EditorRulerVisual# " .. info.row .. "/" .. info.total .. " ") or ""
-    return "%#EditorModeVisual# 󰆐 " .. action:upper() .. " %#EditorModeEdgeVisual#%#EditorStatusFile# "
-      .. status_text(name) .. " %#EditorStatusEdge#%#StatusLine#%= " .. right_hint .. "  " .. counter_visual
+    local counter_visual = info and pill("%#EditorRulerVisual# " .. info.row .. "/" .. info.total .. " ") or ""
+    return " " .. pill("%#EditorModeVisual# 󰆐 " .. action:upper() .. " ", "EditorModePillEdgeVisual")
+      .. " " .. pill("%#EditorStatusFile# " .. status_text(name) .. " ")
+      .. "%=%#StatusLine#" .. right_hint .. "  " .. counter_visual .. " "
   end
 
-  local left = "%#EditorModeNormal# 󰙅 FILES %#EditorModeEdgeNormal#" .. tree_selected_segment(info)
+  local left = " " .. pill("%#EditorModeNormal# 󰙅 FILES ", "EditorModePillEdgeNormal") .. tree_selected_segment(info)
   local show_hidden = info and info.show_hidden or false
   local show_ignored = info and info.show_ignored or false
   local hints
-  if vim.o.columns >= 132 then
+  if vim.o.columns >= 152 then
     hints = {
-      keycap("o", "Open"),
-      keycap("a", "New"),
-      keycap("r", "Rename"),
-      keycap("d", "Trash"),
+      keycap("o/R", "Open/Refresh"),
+      keycap("a/r/d", "New/Rename/Trash"),
       keycap("m/c", "Move/Copy"),
       filter_keycap(show_hidden, show_ignored, true),
-      keycap("R", "Refresh"),
     }
-  elseif vim.o.columns >= 106 then
+  elseif vim.o.columns >= 136 then
     hints = {
-      keycap("o", "Open"),
-      keycap("a", "New"),
-      keycap("r", "Rename"),
-      keycap("d", "Trash"),
-      keycap("m/c", "Ops"),
+      keycap("o/R", "Open/Refresh"),
+      keycap("a/r/d", "New/Ren/Del"),
+      keycap("m/c", "Move/Copy"),
       filter_keycap(show_hidden, show_ignored, true),
-      keycap("R", "Refresh"),
     }
-  elseif vim.o.columns >= 84 then
+  elseif vim.o.columns >= 94 then
     hints = {
       keycap("o", "Open"),
-      keycap("a", "New"),
-      keycap("r", "Rename"),
-      keycap("d", "Trash"),
+      keycap("a/r/d", "New/Ren/Del"),
+      keycap("m/c"),
       filter_keycap(show_hidden, show_ignored, false),
       keycap("R"),
     }
   else
     hints = {
       keycap("o", "Open"),
-      keycap("a/r/d"),
-      keycap("q", "Close"),
+      keycap("a/r/d/m/c"),
+      filter_keycap(show_hidden, show_ignored, false),
     }
   end
-  return left .. "%#StatusLine#%= " .. table.concat(hints, "  ") .. "  " .. counter
+  return left .. "%#StatusLine#%= " .. table.concat(hints, "  ") .. "  " .. counter .. " "
 end
 
 local diag_items = {
@@ -209,7 +241,7 @@ local function status_recording()
   if reg == "" then
     return ""
   end
-  return "%#EditorStatusRecording# 󰑋 @" .. status_text(reg) .. " %#StatusLine# "
+  return pill("%#EditorStatusRecording# 󰑋 @" .. status_text(reg) .. " ", "EditorRecordingPillEdge")
 end
 
 local function status_search()
@@ -222,7 +254,7 @@ local function status_search()
   end
   local total = result.incomplete == 1 and "?"
     or (result.total > result.maxcount and (result.maxcount .. "+") or tostring(result.total))
-  return ("%%#EditorStatusSearch# 󰍉 %d/%s%%#EditorStatusPath# │"):format(result.current, total)
+  return pill(("%%#EditorStatusSearch# 󰍉 %d/%s "):format(result.current, total))
 end
 
 local function status_diagnostics(buf)
@@ -234,14 +266,13 @@ local function status_diagnostics(buf)
   for _, item in ipairs(diag_items) do
     local n = counts[item[1]] or 0
     if n > 0 then
-      parts[#parts + 1] = ("%%#EditorStatusDiag%s# %s %d"):format(item[2], item[3], n)
+      parts[#parts + 1] = ("%%#EditorStatusDiag%s#%s %d"):format(item[2], item[3], n)
     end
   end
   if #parts == 0 then
     return ""
   end
-  parts[#parts + 1] = "%#EditorStatusPath# │"
-  return table.concat(parts)
+  return pill("%#EditorStatusMeta# " .. table.concat(parts, " ") .. " ")
 end
 
 function M.statusline()
@@ -257,18 +288,134 @@ function M.statusline()
 
   local mode = current_mode()
   local style = mode[2]
-  local badge = ("%%#EditorMode%s# %s %%#EditorModeEdge%s#"):format(style, mode[1], style)
-  local file = status_file(buf)
-  local modified = vim.bo[buf].modified and "%#EditorStatusModified# ●" or ""
-  local left = badge .. file .. modified .. "%#EditorStatusPath#%( %r%) %#EditorStatusEdge#%#StatusLine#"
-  local ruler = vim.o.columns >= 90 and " %l:%c · %p%% " or " %l:%c "
-  local right = status_recording()
-    .. "%#EditorStatusEdge#"
-    .. status_search()
-    .. status_diagnostics(buf)
-    .. status_git(buf)
-    .. "%#EditorRuler" .. style .. "#" .. ruler
-  return left .. "%=" .. right
+  local left_parts = {
+    pill(("%%#EditorMode%s#  %s "):format(style, mode[1]), "EditorModePillEdge" .. style),
+  }
+  if vim.bo[buf].buftype == "terminal" then
+    left_parts[#left_parts + 1] = pill(status_file(buf) .. " ")
+  else
+    local git_pill = status_git_pill(buf)
+    if git_pill ~= "" then
+      left_parts[#left_parts + 1] = git_pill
+    end
+    if vim.bo[buf].readonly then
+      left_parts[#left_parts + 1] = pill("%#EditorStatusModified#  RO ")
+    end
+  end
+
+  local right_parts = {}
+  for _, part in ipairs({
+    status_recording(),
+    status_search(),
+    status_diagnostics(buf),
+    status_meta_pill(buf),
+  }) do
+    if part ~= "" then
+      right_parts[#right_parts + 1] = part
+    end
+  end
+  local ruler = vim.o.columns >= 78 and " %l:%c · %p%% " or " %l:%c "
+  right_parts[#right_parts + 1] = pill("%#EditorRuler" .. style .. "#" .. ruler)
+
+  return " " .. table.concat(left_parts, " ") .. "%#StatusLine#%=" .. table.concat(right_parts, " ") .. " "
+end
+
+local function is_normal_editor_win(win)
+  if not vim.api.nvim_win_is_valid(win) then
+    return false
+  end
+  if vim.api.nvim_win_get_config(win).relative ~= "" then
+    return false
+  end
+  local buf = vim.api.nvim_win_get_buf(win)
+  if vim.bo[buf].buftype ~= "" then
+    return false
+  end
+  local ft = vim.bo[buf].filetype
+  return ft ~= "editor_tree" and ft ~= "snacks_dashboard" and not ft:match("^snacks_picker_")
+end
+
+local function normal_editor_windows()
+  local list = {}
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if is_normal_editor_win(win) then
+      list[#list + 1] = win
+    end
+  end
+  return list
+end
+
+function M.winbar()
+  local win = tonumber(vim.g.statusline_winid) or vim.api.nvim_get_current_win()
+  if not is_normal_editor_win(win) then
+    return ""
+  end
+  local buf = vim.api.nvim_win_get_buf(win)
+  local active = win == vim.api.nvim_get_current_win()
+  local base_hl = active and "EditorWinbar" or "EditorWinbarNC"
+  local file_hl = active and "EditorWinbarFile" or "EditorWinbarFileNC"
+  local sep_hl = active and "EditorWinbarSep" or "EditorWinbarSepNC"
+  local mod_hl = active and "EditorWinbarModified" or "EditorWinbarModifiedNC"
+  local mark = active and "%#EditorWinbarMark#▎ " or ("%#" .. base_hl .. "#  ")
+
+  local path = vim.api.nvim_buf_get_name(buf)
+  if path == "" then
+    local mod = vim.bo[buf].modified and ("%#" .. mod_hl .. "# ●") or ""
+    return mark .. "%#" .. file_hl .. "#[No Name]" .. mod .. "%#" .. base_hl .. "#"
+  end
+
+  local name = vim.fs.basename(path)
+  local icon = MiniIcons.get("file", name)
+  local rel = vim.fn.fnamemodify(path, ":~:.")
+  local dir = vim.fn.fnamemodify(rel, ":h")
+  local crumbs = {}
+  if dir ~= "." and dir ~= "" then
+    local parts = vim.split(dir:gsub("/$", ""), "/", { plain = true, trimempty = true })
+    if #parts > 3 then
+      parts = { "…", parts[#parts - 1], parts[#parts] }
+    end
+    for _, part in ipairs(parts) do
+      crumbs[#crumbs + 1] = "%#" .. base_hl .. "#" .. status_text(part)
+    end
+  end
+  local prefix = #crumbs > 0
+    and (table.concat(crumbs, "%#" .. sep_hl .. "#  ") .. "%#" .. sep_hl .. "#  ")
+    or ""
+  local mod = vim.bo[buf].modified and ("%#" .. mod_hl .. "# ●") or ""
+  local git_mark = ""
+  local repo = git_status.for_path(path)
+  local file_state = repo and repo.files[path]
+  if file_state and active then
+    local state_name = file_state.group:gsub("^EditorGit", "")
+    git_mark = (" %%#EditorGitWinbar%s#%s"):format(state_name, file_state.symbol)
+  end
+
+  local diag = ""
+  if active then
+    local counts = vim.diagnostic.count(buf)
+    local dparts = {}
+    if (counts[vim.diagnostic.severity.ERROR] or 0) > 0 then
+      dparts[#dparts + 1] = "%#DiagnosticError# " .. counts[vim.diagnostic.severity.ERROR]
+    end
+    if (counts[vim.diagnostic.severity.WARN] or 0) > 0 then
+      dparts[#dparts + 1] = "%#DiagnosticWarn# " .. counts[vim.diagnostic.severity.WARN]
+    end
+    if #dparts > 0 then
+      diag = "%=" .. table.concat(dparts, " ") .. " "
+    end
+  end
+
+  return mark .. "%#" .. base_hl .. "#" .. icon .. " %<" .. prefix
+    .. "%#" .. file_hl .. "#" .. status_text(name) .. mod .. git_mark .. "%#" .. base_hl .. "#" .. diag
+end
+
+local function update_winbars()
+  local expr = "%!v:lua.require'editor.ui'.winbar()"
+  for _, win in ipairs(normal_editor_windows()) do
+    if vim.wo[win].winbar ~= expr then
+      vim.wo[win].winbar = expr
+    end
+  end
 end
 
 function M.setup()
@@ -314,6 +461,22 @@ function M.setup()
       end)
     end,
   })
+  vim.api.nvim_create_autocmd({
+    "WinEnter", "WinLeave", "WinNew", "WinClosed", "BufWinEnter", "BufEnter", "BufReadPost", "TabEnter",
+  }, {
+    group = chrome,
+    callback = function()
+      vim.schedule(update_winbars)
+    end,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = chrome,
+    pattern = "SnacksDashboardClosed",
+    callback = function()
+      vim.schedule(update_winbars)
+    end,
+  })
+  vim.schedule(update_winbars)
   local snacks = require("snacks")
   local images = require("editor.image")
   local function search(source)
@@ -368,6 +531,25 @@ function M.setup()
       animate = { duration = { step = 12, total = 160 }, easing = "linear" },
     },
     words = { enabled = true, debounce = 150 },
+    dim = {
+      enabled = true,
+      animate = { duration = { step = 15, total = 180 } },
+    },
+    zen = {
+      enabled = true,
+      toggles = { dim = true, git_signs = false, diagnostics = false },
+      show = { statusline = false, tabline = false },
+      win = {
+        width = 110,
+        backdrop = { transparent = false, blend = 40 },
+        wo = { number = true, relativenumber = false },
+      },
+      zoom = {
+        toggles = {},
+        show = { statusline = true, tabline = true },
+        win = { backdrop = false, width = 0 },
+      },
+    },
     styles = {
       snacks_image = { relative = "editor" },
       notification = { wo = { wrap = true, winblend = 0 } },
@@ -389,17 +571,42 @@ function M.setup()
       },
     },
     dashboard = {
-      width = 32,
+      width = 54,
       preset = {
-        header = "Neovim",
+        header = table.concat({
+          [[   _   __                 _         ]],
+          [[  / | / /__  ____  _   __(_)___ ___ ]],
+          [[ /  |/ / _ \/ __ \| | / / / __ `__ \]],
+          [[/ /|  /  __/ /_/ /| |/ / / / / / / /]],
+          [[/_/ |_/\___/\____/ |___/_/_/ /_/ /_/]],
+        }, "\n"),
         keys = {
-          { icon = " ", key = "f", desc = "Find files", action = find_files },
-          { icon = " ", key = "g", desc = "Search text", action = grep },
-          { icon = " ", key = "r", desc = "Recent files", action = function() snacks.picker.recent() end },
-          { icon = " ", key = "n", desc = "New file", action = ":enew | startinsert" },
+          { icon = " ", key = "f", desc = "Find Files", action = find_files },
+          { icon = " ", key = "g", desc = "Search Text", action = grep },
+          { icon = "󰙅 ", key = "e", desc = "File Tree", action = function() require("editor.tree").toggle() end },
+          { icon = " ", key = "r", desc = "Recent Files", action = function() snacks.picker.recent() end },
+          { icon = " ", key = "s", desc = "Git Changes", action = function() require("editor.git").open_changes() end },
+          { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
+          { icon = " ", key = "q", desc = "Quit", action = ":qa" },
         },
       },
-      sections = { { section = "header", padding = 2 }, { section = "keys", gap = 1 } },
+      sections = {
+        { section = "header", padding = 1 },
+        function()
+          local v = vim.version()
+          local root = vim.fs.basename(project.root())
+          return {
+            align = "center",
+            padding = 1,
+            text = {
+              { "󱉭 " .. root, hl = "SnacksDashboardTitle" },
+              { ("   ·   Neovim v%d.%d.%d"):format(v.major, v.minor, v.patch), hl = "SnacksDashboardFooter" },
+            },
+          }
+        end,
+        { icon = " ", title = "Actions", section = "keys", indent = 2, padding = 1 },
+        { icon = " ", title = "Recent Files", section = "recent_files", limit = 4, indent = 2, padding = 0 },
+      },
     },
     picker = {
       enabled = true,
@@ -438,7 +645,10 @@ function M.setup()
   map("n", "<leader>ut", theme.toggle_transparency, { desc = "Toggle editor transparency" })
   map("n", "<leader>un", function() snacks.notifier.hide() end, { desc = "Dismiss notifications" })
   map("n", "<leader>n", function() snacks.notifier.show_history() end, { desc = "Notification history" })
+  map("n", "<leader>z", function() snacks.zen() end, { desc = "Toggle Zen mode" })
+  map("n", "<leader>Z", function() snacks.zen.zoom() end, { desc = "Toggle window zoom" })
   snacks.toggle.indent():map("<leader>ug")
+  snacks.toggle.dim():map("<leader>uD")
   snacks.toggle.option("relativenumber", { name = "Relative Number" }):map("<leader>ul")
   snacks.toggle.option("wrap", { name = "Wrap" }):map("<leader>uw")
   map({ "n", "t" }, "]]", function() snacks.words.jump(vim.v.count1) end, { desc = "Next reference" })

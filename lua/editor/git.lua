@@ -227,4 +227,6 @@ function M.setup()
   require("editor.git_status").setup()
 end
 
+M.open_changes = open_changes
+
 return M
