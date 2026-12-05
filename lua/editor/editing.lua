@@ -174,6 +174,48 @@ function M.setup()
     end
   end, { desc = "Move line up" })
 
+  require("mini.ai").setup({ n_lines = 500 })
+
+  require("mini.surround").setup({
+    mappings = {
+      add = "gsa",
+      delete = "gsd",
+      find = "gsf",
+      find_left = "gsF",
+      highlight = "gsh",
+      replace = "gsr",
+      update_n_lines = "gsn",
+    },
+  })
+
+  local hipatterns = require("mini.hipatterns")
+  hipatterns.setup({
+    highlighters = {
+      hex_color = hipatterns.gen_highlighter.hex_color(),
+      hex_color_short = {
+        pattern = "#%x%x%x%f[^%x]",
+        group = function(_, match)
+          local r, g, b = match:sub(2, 2), match:sub(3, 3), match:sub(4, 4)
+          return hipatterns.compute_hex_color_group("#" .. r .. r .. g .. g .. b .. b, "bg")
+        end,
+      },
+      rgb_color = {
+        pattern = "rgba?%(%s*%d+%s*,%s*%d+%s*,%s*%d+[^%)]*%)",
+        group = function(_, match)
+          local r, g, b = match:match("(%d+)%s*,%s*(%d+)%s*,%s*(%d+)")
+          r, g, b = tonumber(r), tonumber(g), tonumber(b)
+          if not r or r > 255 or g > 255 or b > 255 then
+            return nil
+          end
+          return hipatterns.compute_hex_color_group(("#%02x%02x%02x"):format(r, g, b), "bg")
+        end,
+      },
+    },
+  })
+  map("n", "<leader>uH", function()
+    hipatterns.toggle(0)
+  end, { desc = "Toggle color highlights" })
+
   local grug = require("grug-far")
   grug.setup({ headerMaxWidth = 80 })
   map({ "n", "v" }, "<leader>sr", function()

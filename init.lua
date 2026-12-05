@@ -54,6 +54,9 @@ local plugins = {
   { name = "nvim-ts-autotag", src = "https://github.com/windwp/nvim-ts-autotag", version = "88c1453db4ba7dd24131086fe51fdf74e587d275" },
   { name = "ts-comments.nvim", src = "https://github.com/folke/ts-comments.nvim", version = "a59d6092213447450191122c9346f309161504cb" },
   { name = "mini.move", src = "https://github.com/echasnovski/mini.move", version = "48fcaac289a19b8eff2fd5fe203267d478a8abdc" },
+  { name = "mini.hipatterns", src = "https://github.com/nvim-mini/mini.hipatterns", version = "012ae1f3070ad47973d09c730091be2ee4bef09c" },
+  { name = "mini.surround", src = "https://github.com/nvim-mini/mini.surround", version = "77f376bdebb3440ad13bc40b48062b29bccb7577" },
+  { name = "mini.ai", src = "https://github.com/nvim-mini/mini.ai", version = "813d10a43d5d4eda4816e6a27eb6bf6250f75ea8" },
   { name = "grug-far.nvim", src = "https://github.com/MagicDuck/grug-far.nvim", version = "11595bf747edc270bce2069d1020502ad4ae56cf" },
 }
 

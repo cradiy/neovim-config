@@ -668,7 +668,10 @@ function M.setup()
   map({ "n", "t" }, "[[", function() snacks.words.jump(-vim.v.count1) end, { desc = "Previous reference" })
 
   -- Consume Space when the menu is open so which-key does not replay it as a motion.
-  local key_specs = { { "<leader><Space>", "<Nop>", hidden = true } }
+  local key_specs = {
+    { "<leader><Space>", "<Nop>", hidden = true },
+    { "gs", group = "Surround" },
+  }
   for _, group in ipairs({
     { "b", "Buffers" },
     { "f", "Files" },
