@@ -197,6 +197,53 @@ local function tree_statusline()
   return left .. "%#StatusLine#%= " .. table.concat(hints, "  ") .. "  " .. counter
 end
 
+local diag_items = {
+  { vim.diagnostic.severity.ERROR, "Error", "" },
+  { vim.diagnostic.severity.WARN, "Warn", "" },
+  { vim.diagnostic.severity.INFO, "Info", "" },
+  { vim.diagnostic.severity.HINT, "Hint", "" },
+}
+
+local function status_recording()
+  local reg = vim.fn.reg_recording()
+  if reg == "" then
+    return ""
+  end
+  return "%#EditorStatusRecording# 󰑋 @" .. status_text(reg) .. " %#StatusLine# "
+end
+
+local function status_search()
+  if vim.v.hlsearch == 0 then
+    return ""
+  end
+  local ok, result = pcall(vim.fn.searchcount, { recompute = 1, maxcount = 999, timeout = 40 })
+  if not ok or not result or (result.total or 0) == 0 then
+    return ""
+  end
+  local total = result.incomplete == 1 and "?"
+    or (result.total > result.maxcount and (result.maxcount .. "+") or tostring(result.total))
+  return ("%%#EditorStatusSearch# 󰍉 %d/%s%%#EditorStatusPath# │"):format(result.current, total)
+end
+
+local function status_diagnostics(buf)
+  if vim.o.columns < 64 then
+    return ""
+  end
+  local counts = vim.diagnostic.count(buf)
+  local parts = {}
+  for _, item in ipairs(diag_items) do
+    local n = counts[item[1]] or 0
+    if n > 0 then
+      parts[#parts + 1] = ("%%#EditorStatusDiag%s# %s %d"):format(item[2], item[3], n)
+    end
+  end
+  if #parts == 0 then
+    return ""
+  end
+  parts[#parts + 1] = "%#EditorStatusPath# │"
+  return table.concat(parts)
+end
+
 function M.statusline()
   local win = tonumber(vim.g.statusline_winid) or vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
@@ -214,7 +261,13 @@ function M.statusline()
   local file = status_file(buf)
   local modified = vim.bo[buf].modified and "%#EditorStatusModified# ●" or ""
   local left = badge .. file .. modified .. "%#EditorStatusPath#%( %r%) %#EditorStatusEdge#%#StatusLine#"
-  local right = "%#EditorStatusEdge#" .. status_git(buf) .. "%#EditorRuler" .. style .. "# %l:%c "
+  local ruler = vim.o.columns >= 90 and " %l:%c · %p%% " or " %l:%c "
+  local right = status_recording()
+    .. "%#EditorStatusEdge#"
+    .. status_search()
+    .. status_diagnostics(buf)
+    .. status_git(buf)
+    .. "%#EditorRuler" .. style .. "#" .. ruler
   return left .. "%=" .. right
 end
 
@@ -223,7 +276,16 @@ function M.setup()
   vim.o.cmdheight = 0
   vim.o.showcmd = false
   vim.o.statusline = "%!v:lua.require'editor.ui'.statusline()"
-  vim.opt.fillchars:append({ eob = " " })
+  vim.opt.fillchars:append({
+    eob = " ",
+    vert = "│",
+    horiz = "─",
+    fold = " ",
+    foldopen = "",
+    foldclose = "",
+    foldsep = " ",
+    diff = "╱",
+  })
 
   local style = current_mode()[2]
   theme.set_mode(style)
@@ -238,6 +300,20 @@ function M.setup()
       end
     end,
   })
+  vim.api.nvim_create_autocmd("TextYankPost", {
+    group = chrome,
+    callback = function()
+      vim.hl.on_yank({ higroup = "EditorYank", timeout = 160 })
+    end,
+  })
+  vim.api.nvim_create_autocmd({ "RecordingEnter", "RecordingLeave" }, {
+    group = chrome,
+    callback = function()
+      vim.schedule(function()
+        vim.cmd.redrawstatus()
+      end)
+    end,
+  })
   local snacks = require("snacks")
   local images = require("editor.image")
   local function search(source)
@@ -246,8 +322,71 @@ function M.setup()
   local find_files, grep = search("files"), search("grep")
   snacks.setup({
     image = images.config,
+    input = {
+      enabled = true,
+      icon = " ",
+      icon_hl = "SnacksInputIcon",
+    },
+    notifier = {
+      enabled = true,
+      timeout = 3000,
+      style = "compact",
+      top_down = true,
+      margin = { top = 1, right = 1, bottom = 0 },
+      padding = true,
+      icons = {
+        error = " ",
+        warn = " ",
+        info = " ",
+        debug = " ",
+        trace = " ",
+      },
+    },
+    indent = {
+      enabled = true,
+      indent = { char = "│" },
+      scope = { enabled = true, char = "│", underline = false },
+      animate = { duration = { step = 12, total = 120 }, easing = "outQuad" },
+      filter = function(buf)
+        return vim.g.snacks_indent ~= false
+          and vim.b[buf].snacks_indent ~= false
+          and vim.bo[buf].buftype == ""
+          and vim.bo[buf].filetype ~= "editor_tree"
+      end,
+    },
+    scope = { enabled = true },
+    statuscolumn = {
+      enabled = true,
+      left = { "mark", "sign" },
+      right = { "fold", "git" },
+      folds = { open = true, git_hl = true },
+      git = { patterns = { "GitSign", "MiniDiffSign" } },
+      refresh = 50,
+    },
+    scroll = {
+      enabled = true,
+      animate = { duration = { step = 12, total = 160 }, easing = "linear" },
+    },
+    words = { enabled = true, debounce = 150 },
     styles = {
       snacks_image = { relative = "editor" },
+      notification = { wo = { wrap = true, winblend = 0 } },
+      notification_history = { border = "rounded", wo = { winblend = 0 } },
+      input = {
+        relative = "editor",
+        row = 0.22,
+        width = 46,
+        min_width = 32,
+        border = "rounded",
+        title_pos = "left",
+        wo = {
+          winblend = 0,
+          winhighlight = "NormalFloat:NormalFloat,FloatBorder:SnacksInputBorder,FloatTitle:SnacksInputTitle",
+        },
+        keys = {
+          i_esc = { "<Esc>", "cancel", mode = "i" },
+        },
+      },
     },
     dashboard = {
       width = 32,
@@ -297,6 +436,13 @@ function M.setup()
   end
   require("editor.tree").setup()
   map("n", "<leader>ut", theme.toggle_transparency, { desc = "Toggle editor transparency" })
+  map("n", "<leader>un", function() snacks.notifier.hide() end, { desc = "Dismiss notifications" })
+  map("n", "<leader>n", function() snacks.notifier.show_history() end, { desc = "Notification history" })
+  snacks.toggle.indent():map("<leader>ug")
+  snacks.toggle.option("relativenumber", { name = "Relative Number" }):map("<leader>ul")
+  snacks.toggle.option("wrap", { name = "Wrap" }):map("<leader>uw")
+  map({ "n", "t" }, "]]", function() snacks.words.jump(vim.v.count1) end, { desc = "Next reference" })
+  map({ "n", "t" }, "[[", function() snacks.words.jump(-vim.v.count1) end, { desc = "Previous reference" })
 
   -- Consume Space when the menu is open so which-key does not replay it as a motion.
   local key_specs = { { "<leader><Space>", "<Nop>", hidden = true } }
