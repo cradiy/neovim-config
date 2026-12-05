@@ -25,15 +25,19 @@ local plugins = {
   { name = "bufferline.nvim", src = "https://github.com/akinsho/bufferline.nvim", version = "655133c3b4c3e5e05ec549b9f8cc2894ac6f51b3" },
   { name = "gitsigns.nvim", src = "https://github.com/lewis6991/gitsigns.nvim", version = "5be654f2232c10ddcad19c1607a67b6b4b78fc29" },
   { name = "which-key.nvim", src = "https://github.com/folke/which-key.nvim", version = "3aab2147e74890957785941f0c1ad87d0a44c15a" },
+  { name = "plenary.nvim", src = "https://github.com/nvim-lua/plenary.nvim", version = "74b06c6c75e4eeb3108ec01852001636d85a932b" },
+  { name = "yazi.nvim", src = "https://github.com/mikavilpas/yazi.nvim", version = "7514be498c56f2a57e5a72faf55c517b9576665b" },
 }
 
 vim.pack.add(plugins, { confirm = false })
 
 require("mini.icons").setup()
 require("editor.theme").setup()
+require("editor.project").setup()
 require("editor.ui").setup()
 require("editor.cmdline").setup()
 require("editor.buffers").setup()
 require("editor.git").setup()
 require("editor.terminal").setup()
 require("editor.ime").setup()
+require("editor.yazi").setup()

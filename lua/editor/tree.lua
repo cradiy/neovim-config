@@ -255,6 +255,20 @@ local function follow(state)
   render(state, current)
 end
 
+local function refresh(state)
+  state.children = {}
+  render(state)
+  git_status.refresh(state.buf)
+end
+
+function M.refresh()
+  for _, state in pairs(tabs) do
+    if is_open(state) then
+      refresh(state)
+    end
+  end
+end
+
 function M.focus_editor()
   local tab = api.nvim_get_current_tabpage()
   local state = tabs[tab]
@@ -603,11 +617,7 @@ local function open(root)
     render(state)
     vim.cmd.redrawtabline()
   end, "Toggle Git-ignored files")
-  map("R", function()
-    state.children = {}
-    render(state)
-    git_status.refresh(state.buf)
-  end, "Refresh tree")
+  map("R", function() refresh(state) end, "Refresh tree")
   map("q", toggle, "Close tree")
   follow(state)
   if #state.rows == 0 then
@@ -631,6 +641,26 @@ end
 function M.setup()
   vim.keymap.set("n", "<leader>e", toggle, { desc = "Toggle file tree" })
   local group = api.nvim_create_augroup("EditorFileTree", { clear = true })
+  api.nvim_create_autocmd("DirChanged", {
+    group = group,
+    pattern = "global",
+    callback = function()
+      if vim.v.event.changed_window then
+        return
+      end
+      local root = vim.v.event.cwd
+      for _, state in pairs(tabs) do
+        if is_open(state) and state.root.path ~= root then
+          state.root = root_node(root)
+          state.expanded, state.children = { [root] = true }, {}
+          state.current = nil
+          vim.b[state.buf].editor_project_root = root
+          render(state, root)
+          git_status.refresh(state.buf)
+        end
+      end
+    end,
+  })
   local function refresh_heading(event)
     vim.schedule(function()
       local state = tabs[api.nvim_get_current_tabpage()]

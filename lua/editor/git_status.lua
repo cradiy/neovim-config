@@ -137,7 +137,7 @@ end
 local function refresh(buf, force)
   local root
   if vim.b[buf].editor_project_root or (vim.bo[buf].buftype == "" and vim.bo[buf].buflisted) then
-    root = vim.fs.root(project.root(buf), ".git")
+    root = vim.fs.root(project.buffer_root(buf), ".git")
   end
   vim.b[buf].editor_git_root = root
   if root then
