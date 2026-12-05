@@ -31,6 +31,9 @@ local ensure_installed = {
 
 local ignored_filetypes = {
   editor_tree = true,
+  editor_pack = true,
+  editor_pack_detail = true,
+  ["nvim-pack"] = true,
   snacks_dashboard = true,
   snacks_notif = true,
   snacks_notif_history = true,

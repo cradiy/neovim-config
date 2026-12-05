@@ -804,6 +804,8 @@ function M.setup()
         { pattern = "buffer", icon = "󰓩 ", color = "blue" },
         { pattern = "search", icon = " ", color = "blue" },
         { pattern = "project", icon = "󱉭 ", color = "blue" },
+        { pattern = "plugin", icon = "󰏗 ", color = "blue" },
+        { pattern = "update", icon = "󰚰 ", color = "cyan" },
       },
     },
     delay = function(ctx)
@@ -823,6 +825,9 @@ function M.setup()
     excluded_filetypes = {
       "editor_tree",
       "editor_tree_help",
+      "editor_pack",
+      "editor_pack_detail",
+      "nvim-pack",
       "snacks_dashboard",
       "snacks_notif",
       "snacks_notif_history",
