@@ -14,6 +14,7 @@ vim.o.splitright = true
 vim.o.splitbelow = true
 vim.o.ignorecase = true
 vim.o.smartcase = true
+vim.opt.clipboard:append("unnamedplus")
 
 local plugins = {
   { name = "catppuccin", src = "https://github.com/catppuccin/nvim", version = "edefef779ab08ce1a4a404713e3012b0d202bd35" },

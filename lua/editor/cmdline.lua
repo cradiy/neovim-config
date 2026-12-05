@@ -1,6 +1,7 @@
 local M = {}
 
 function M.setup()
+  vim.keymap.set("n", "<Esc>", "<Cmd>nohlsearch<CR><Esc>", { desc = "Clear search highlight" })
   vim.opt.wildoptions:append("pum")
   vim.o.wildmode = "noselect:lastused,full"
   vim.keymap.set("c", "<C-j>", function()
@@ -22,7 +23,7 @@ function M.setup()
   require("noice").setup({
     cmdline = { format = { cmdline = { icon = "❯", title = " Cmdline " } } },
     presets = { bottom_search = true },
-    messages = { enabled = false },
+    messages = { view = "mini", view_search = "virtualtext" },
     notify = { enabled = false },
     lsp = {
       progress = { enabled = false },
