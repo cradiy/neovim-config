@@ -26,8 +26,11 @@ local layouts = {
       max_width = 144,
       height = 0.72,
       border = "rounded",
-      title = " Terminal ",
-      wo = { winblend = 0 },
+      title_pos = "center",
+      wo = {
+        winblend = 0,
+        winhighlight = "Normal:EditorTerminal,NormalNC:EditorTerminal,FloatBorder:EditorConfirmBorder,FloatTitle:FloatTitle",
+      },
     },
   },
 }
@@ -58,17 +61,21 @@ end
 
 local function toggle(layout, shell, window_keys)
   local root = project.root()
+  local win_opts = vim.tbl_deep_extend("force", {
+    bo = { bufhidden = "hide", buflisted = false },
+    b = { editor_project_root = root },
+    on_buf = close_on_exit,
+    keys = window_keys,
+  }, layout.win)
+  if layout.win.position == "float" then
+    win_opts.title = "  Terminal · " .. vim.fs.basename(root) .. " "
+  end
   local terminal, created = Snacks.terminal.get(nil, {
     cwd = root,
     count = layout.count, -- Snacks uses this ID to distinguish sessions at the same cwd.
     shell = shell,
     auto_close = false,
-    win = vim.tbl_deep_extend("force", {
-      bo = { bufhidden = "hide", buflisted = false },
-      b = { editor_project_root = root },
-      on_buf = close_on_exit,
-      keys = window_keys,
-    }, layout.win),
+    win = win_opts,
   })
   if not created then
     local visible_here = terminal:on_current_tab()

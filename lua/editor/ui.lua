@@ -670,26 +670,46 @@ function M.setup()
   -- Consume Space when the menu is open so which-key does not replay it as a motion.
   local key_specs = {
     { "<leader><Space>", "<Nop>", hidden = true },
-    { "gs", group = "Surround" },
+    { "gs", group = "Surround", icon = { icon = "󰅪 ", color = "cyan" } },
   }
   for _, group in ipairs({
-    { "b", "Buffers" },
-    { "c", "Code" },
-    { "f", "Files" },
-    { "g", "Git" },
-    { "gh", "Hunks" },
-    { "m", "Markdown" },
-    { "q", "Session" },
-    { "s", "Search" },
-    { "u", "UI" },
-    { "x", "Diagnostics" },
+    { "b", "Buffers", "󰓩 ", "blue" },
+    { "c", "Code", " ", "orange" },
+    { "f", "Files", "󰈞 ", "blue" },
+    { "g", "Git", " ", "green" },
+    { "gh", "Hunks", " ", "yellow" },
+    { "m", "Markdown", " ", "purple" },
+    { "q", "Session", " ", "cyan" },
+    { "s", "Search", " ", "blue" },
+    { "u", "UI", "󰙵 ", "orange" },
+    { "x", "Diagnostics", " ", "red" },
   }) do
     local prefix = "<leader>" .. group[1]
-    key_specs[#key_specs + 1] = { prefix, group = group[2] }
+    key_specs[#key_specs + 1] = {
+      prefix,
+      group = group[2],
+      icon = { icon = group[3], color = group[4] },
+    }
     key_specs[#key_specs + 1] = { prefix .. "<Space>", "<Nop>", hidden = true }
   end
   require("which-key").setup({
     preset = "helix",
+    icons = {
+      separator = "➜",
+      group = "+",
+      rules = {
+        { pattern = "file tree", icon = "󰙅 ", color = "blue" },
+        { pattern = "yazi", icon = "󰇥 ", color = "yellow" },
+        { pattern = "terminal", icon = " ", color = "cyan" },
+        { pattern = "zen", icon = "󰚀 ", color = "purple" },
+        { pattern = "zoom", icon = "󰊓 ", color = "blue" },
+        { pattern = "scratch", icon = "󱓧 ", color = "orange" },
+        { pattern = "notification", icon = "󰂚 ", color = "yellow" },
+        { pattern = "buffer", icon = "󰓩 ", color = "blue" },
+        { pattern = "search", icon = " ", color = "blue" },
+        { pattern = "project", icon = "󱉭 ", color = "blue" },
+      },
+    },
     delay = function(ctx)
       if ctx.plugin or (ctx.mode == "n" and ctx.keys == "<Space>") then
         return 0

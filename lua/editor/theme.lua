@@ -2,15 +2,20 @@ local M = {}
 
 local transparent = false
 local background = {}
+local current_palette = {}
 
 local accents = {
   Normal = "blue",
   Insert = "green",
-  Visual = "mauve",
-  Replace = "peach",
+  Visual = "magenta",
+  Replace = "orange",
   Command = "yellow",
   Terminal = "teal",
 }
+
+function M.palette()
+  return current_palette
+end
 
 function M.set_mode(style)
   vim.api.nvim_set_hl(0, "CursorLine", { link = "EditorLine" .. style })
@@ -34,220 +39,273 @@ function M.toggle_transparency()
 end
 
 function M.setup()
-  local blend = require("catppuccin.utils.colors").blend
-  require("catppuccin").setup({
-    flavour = "mocha",
-    auto_integrations = false,
-    integrations = {
-      snacks = { enabled = true },
-      mini = { enabled = true },
-      gitsigns = true,
-      treesitter = true,
-      noice = true,
-      which_key = true,
-      blink_cmp = true,
-      mason = true,
-      lsp_trouble = true,
+  local util = require("tokyonight.util")
+  local function mix(fg, bg, alpha)
+    return util.blend(fg, alpha, bg)
+  end
+
+  require("tokyonight").setup({
+    style = "night",
+    transparent = false,
+    terminal_colors = true,
+    styles = {
+      comments = { italic = true },
+      keywords = { italic = true },
+      sidebars = "dark",
+      floats = "dark",
     },
-    color_overrides = {
-      mocha = {
-        base = "#191c22",
-        mantle = "#15181e",
-        crust = "#111419",
-        surface0 = "#282e38",
-        surface1 = "#353e4b",
-        surface2 = "#465261",
-        overlay0 = "#788491",
-        overlay1 = "#8e9aaa",
-        text = "#d5dbe5",
-        blue = "#a2bcdc",
-      },
-    },
-    custom_highlights = function(c)
-      local popup = "#21262f"
-      local inactive_bg = blend(c.mantle, c.base, 0.45)
+    on_highlights = function(hl, c)
+      local base = c.bg
+      local mantle = c.bg_dark
+      local crust = c.bg_dark1
+      local surface0 = c.bg_highlight
+      local surface1 = c.fg_gutter
+      local surface2 = c.terminal_black
+      local overlay0 = c.comment
+      local overlay1 = c.dark5
+      local text = c.fg
+      local popup = mix(surface0, base, 0.42)
+      local inactive_bg = mix(mantle, base, 0.48)
       local accent = { fg = c.blue, bold = true }
-      local highlights = {
-        Normal = { fg = c.text, bg = c.base },
-        NormalNC = { fg = blend(c.text, c.overlay1, 0.84), bg = inactive_bg },
-        NormalFloat = { fg = c.text, bg = popup },
-        FloatBorder = { fg = c.surface2, bg = popup },
+
+      current_palette = {
+        base = base,
+        mantle = mantle,
+        crust = crust,
+        surface0 = surface0,
+        surface1 = surface1,
+        surface2 = surface2,
+        overlay0 = overlay0,
+        overlay1 = overlay1,
+        text = text,
+        popup = popup,
+        blue = c.blue,
+        green = c.green,
+        magenta = c.magenta,
+        orange = c.orange,
+        yellow = c.yellow,
+        teal = c.teal,
+        cyan = c.cyan,
+        red = c.red,
+        tab_active = mix(c.blue, surface0, 0.16),
+      }
+
+      local custom = {
+        Normal = { fg = text, bg = base },
+        NormalNC = { fg = mix(text, overlay1, 0.84), bg = inactive_bg },
+        NormalFloat = { fg = text, bg = popup },
+        FloatBorder = { fg = surface2, bg = popup },
         FloatTitle = { fg = c.blue, bg = popup, bold = true },
-        WhichKeyNormal = { link = "NormalFloat" },
-        WhichKeyBorder = { link = "FloatBorder" },
-        WhichKeyTitle = { link = "FloatTitle" },
-        WinSeparator = { fg = c.surface1 },
-        LineNr = { fg = c.overlay0 },
+        FloatFooter = { fg = overlay1, bg = popup },
+        WinSeparator = { fg = surface1 },
+        LineNr = { fg = overlay0 },
         SignColumn = { link = "Normal" },
-        FoldColumn = { fg = c.overlay0, bg = c.base },
-        Folded = { fg = c.overlay1, bg = blend(c.surface0, c.base, 0.55), italic = true },
-        EndOfBuffer = { fg = c.base },
-        Comment = { fg = c.overlay1, italic = true },
-        Visual = { bg = blend(c.blue, c.surface0, 0.24) },
-        Search = { fg = c.text, bg = blend(c.blue, c.surface0, 0.3) },
-        IncSearch = { fg = c.crust, bg = c.blue, bold = true },
-        CurSearch = { fg = c.crust, bg = c.peach, bold = true },
-        MatchParen = { fg = c.peach, bg = blend(c.peach, c.base, 0.16), bold = true },
-        EditorYank = { bg = blend(c.blue, c.base, 0.32) },
-        FlashMatch = { fg = c.text, bg = blend(c.blue, c.surface0, 0.45) },
-        FlashCurrent = { fg = c.crust, bg = c.peach, bold = true },
-        FlashLabel = { fg = c.crust, bg = c.red, bold = true },
-        FlashBackdrop = { fg = c.overlay0 },
-        LspReferenceText = { bg = blend(c.blue, c.base, 0.14) },
+        FoldColumn = { fg = overlay0, bg = base },
+        Folded = { fg = overlay1, bg = mix(surface0, base, 0.55), italic = true },
+        EndOfBuffer = { fg = base },
+        NonText = { fg = surface1 },
+        SpecialKey = { fg = surface1 },
+        Comment = { fg = overlay0, italic = true },
+        Visual = { bg = mix(c.blue, surface0, 0.28) },
+        Search = { fg = text, bg = mix(c.blue, surface0, 0.34) },
+        IncSearch = { fg = crust, bg = c.blue, bold = true },
+        CurSearch = { fg = crust, bg = c.orange, bold = true },
+        MatchParen = { fg = c.orange, bg = mix(c.orange, base, 0.16), bold = true },
+        EditorYank = { bg = mix(c.blue, base, 0.34) },
+        FlashMatch = { fg = text, bg = mix(c.blue, surface0, 0.45) },
+        FlashCurrent = { fg = crust, bg = c.orange, bold = true },
+        FlashLabel = { fg = crust, bg = c.red, bold = true },
+        FlashBackdrop = { fg = overlay0 },
+        LspReferenceText = { bg = mix(c.blue, base, 0.15) },
         LspReferenceRead = { link = "LspReferenceText" },
-        LspReferenceWrite = { bg = blend(c.peach, c.base, 0.16) },
-        LspInlayHint = { fg = c.overlay0, bg = blend(c.surface0, c.base, 0.35), italic = true },
-        DiagnosticVirtualTextError = { fg = c.red, bg = blend(c.red, c.base, 0.1) },
-        DiagnosticVirtualTextWarn = { fg = c.yellow, bg = blend(c.yellow, c.base, 0.1) },
-        DiagnosticVirtualTextInfo = { fg = c.blue, bg = blend(c.blue, c.base, 0.1) },
-        DiagnosticVirtualTextHint = { fg = c.teal, bg = blend(c.teal, c.base, 0.1) },
-        BlinkCmpMenu = { fg = c.text, bg = popup },
-        BlinkCmpMenuBorder = { fg = c.surface2, bg = popup },
-        BlinkCmpMenuSelection = { fg = c.text, bg = blend(c.blue, c.surface0, 0.22), bold = true },
-        BlinkCmpDoc = { fg = c.text, bg = popup },
-        BlinkCmpDocBorder = { fg = c.surface2, bg = popup },
-        BlinkCmpDocSeparator = { fg = c.surface1, bg = popup },
-        BlinkCmpLabelMatch = accent,
-        BlinkCmpGhostText = { fg = c.overlay0, italic = true },
-        TroubleNormal = { fg = c.text, bg = c.mantle },
-        TroubleNormalNC = { fg = c.text, bg = c.mantle },
+        LspReferenceWrite = { bg = mix(c.orange, base, 0.17) },
+        LspInlayHint = { fg = overlay0, bg = mix(surface0, base, 0.35), italic = true },
+        DiagnosticVirtualTextError = { fg = c.red, bg = mix(c.red, base, 0.1) },
+        DiagnosticVirtualTextWarn = { fg = c.yellow, bg = mix(c.yellow, base, 0.1) },
+        DiagnosticVirtualTextInfo = { fg = c.blue, bg = mix(c.blue, base, 0.1) },
+        DiagnosticVirtualTextHint = { fg = c.teal, bg = mix(c.teal, base, 0.1) },
+        DiffAdd = { bg = mix(c.green, base, 0.14) },
+        DiffDelete = { bg = mix(c.red, base, 0.14) },
+        DiffChange = { bg = mix(c.blue, base, 0.12) },
+        DiffText = { bg = mix(c.blue, base, 0.28) },
         Pmenu = { link = "NormalFloat" },
-        PmenuSel = { fg = c.text, bg = c.surface1, bold = true },
+        PmenuSel = { fg = text, bg = mix(c.blue, surface0, 0.24), bold = true },
+        BlinkCmpMenu = { fg = text, bg = popup },
+        BlinkCmpMenuBorder = { fg = surface2, bg = popup },
+        BlinkCmpMenuSelection = { fg = text, bg = mix(c.blue, surface0, 0.24), bold = true },
+        BlinkCmpDoc = { fg = text, bg = popup },
+        BlinkCmpDocBorder = { fg = surface2, bg = popup },
+        BlinkCmpDocSeparator = { fg = surface1, bg = popup },
+        BlinkCmpLabelMatch = accent,
+        BlinkCmpGhostText = { fg = overlay0, italic = true },
+        TroubleNormal = { fg = text, bg = mantle },
+        TroubleNormalNC = { fg = text, bg = mantle },
+        WhichKey = { fg = c.orange, bold = true },
+        WhichKeyDesc = { fg = text },
+        WhichKeyGroup = { fg = c.blue, bold = true },
+        WhichKeySeparator = { fg = overlay0 },
+        WhichKeyValue = { fg = overlay1 },
+        WhichKeyNormal = { link = "NormalFloat" },
+        WhichKeyBorder = { fg = surface2, bg = popup },
+        WhichKeyTitle = { link = "FloatTitle" },
         NoiceCmdlinePopup = { link = "NormalFloat" },
         NoiceCmdlinePopupBorder = { fg = c.blue, bg = popup },
         NoiceCmdlineIcon = accent,
+        NoicePopupmenu = { link = "NormalFloat" },
+        NoicePopupmenuBorder = { fg = surface2, bg = popup },
+        NoicePopupmenuSelected = { link = "PmenuSel" },
         NoicePopupmenuMatch = accent,
-        StatusLine = { fg = c.text, bg = c.mantle },
-        EditorPosition = { fg = c.overlay1, bg = c.mantle },
-        EditorStatusEdge = { fg = c.surface0, bg = c.mantle },
-        EditorPillEdge = { fg = c.surface0, bg = c.mantle },
-        EditorRecordingPillEdge = { fg = c.red, bg = c.mantle },
-        EditorStatusPath = { fg = c.overlay1, bg = c.surface0 },
-        EditorStatusMeta = { fg = c.overlay1, bg = c.surface0 },
-        EditorStatusSep = { fg = c.surface2, bg = c.surface0 },
-        EditorStatusFile = { fg = c.text, bg = c.surface0, bold = true },
-        EditorStatusModified = { fg = c.yellow, bg = c.surface0 },
-        EditorStatusRecording = { fg = c.crust, bg = c.red, bold = true },
-        EditorStatusSearch = { fg = c.yellow, bg = c.surface0, bold = true },
-        EditorStatusDiagError = { fg = c.red, bg = c.surface0, bold = true },
-        EditorStatusDiagWarn = { fg = c.yellow, bg = c.surface0, bold = true },
-        EditorStatusDiagInfo = { fg = c.blue, bg = c.surface0 },
-        EditorStatusDiagHint = { fg = c.teal, bg = c.surface0 },
-        EditorBranch = { fg = c.blue, bg = c.surface0, bold = true },
-        GitSignsCurrentLineBlame = { fg = c.overlay0 },
+        StatusLine = { fg = text, bg = mantle },
+        EditorPosition = { fg = overlay1, bg = mantle },
+        EditorStatusEdge = { fg = surface0, bg = mantle },
+        EditorPillEdge = { fg = surface0, bg = mantle },
+        EditorRecordingPillEdge = { fg = c.red, bg = mantle },
+        EditorStatusPath = { fg = overlay1, bg = surface0 },
+        EditorStatusMeta = { fg = overlay1, bg = surface0 },
+        EditorStatusSep = { fg = surface2, bg = surface0 },
+        EditorStatusFile = { fg = text, bg = surface0, bold = true },
+        EditorStatusModified = { fg = c.yellow, bg = surface0 },
+        EditorStatusRecording = { fg = crust, bg = c.red, bold = true },
+        EditorStatusSearch = { fg = c.yellow, bg = surface0, bold = true },
+        EditorStatusDiagError = { fg = c.red, bg = surface0, bold = true },
+        EditorStatusDiagWarn = { fg = c.yellow, bg = surface0, bold = true },
+        EditorStatusDiagInfo = { fg = c.blue, bg = surface0 },
+        EditorStatusDiagHint = { fg = c.teal, bg = surface0 },
+        EditorBranch = { fg = c.blue, bg = surface0, bold = true },
+        GitSignsCurrentLineBlame = { fg = overlay0, italic = true },
+        GitSignsAdd = { fg = c.green },
         GitSignsChange = { fg = c.blue },
+        GitSignsDelete = { fg = c.red },
         GitSignsChangedelete = { fg = c.red },
         SnacksDashboardHeader = accent,
         SnacksDashboardTitle = accent,
-        SnacksDashboardDesc = { fg = c.text },
+        SnacksDashboardDesc = { fg = text },
         SnacksDashboardIcon = { fg = c.blue },
-        SnacksDashboardKey = { fg = c.peach, bold = true },
-        SnacksDashboardFile = { fg = c.text },
-        SnacksDashboardDir = { fg = c.overlay1 },
-        SnacksDashboardFooter = { fg = c.overlay0, italic = true },
-        SnacksDashboardSpecial = { fg = c.mauve, bold = true },
+        SnacksDashboardKey = { fg = c.orange, bold = true },
+        SnacksDashboardFile = { fg = text },
+        SnacksDashboardDir = { fg = overlay1 },
+        SnacksDashboardFooter = { fg = overlay0, italic = true },
+        SnacksDashboardSpecial = { fg = c.magenta, bold = true },
         WinBar = { link = "EditorWinbar" },
         WinBarNC = { link = "EditorWinbarNC" },
-        EditorWinbar = { fg = c.overlay1, bg = c.base },
-        EditorWinbarMark = { fg = c.blue, bg = c.base },
-        EditorWinbarSep = { fg = c.surface2, bg = c.base },
-        EditorWinbarFile = { fg = c.text, bg = c.base, bold = true },
-        EditorWinbarModified = { fg = c.yellow, bg = c.base },
-        EditorWinbarNC = { fg = c.overlay0, bg = inactive_bg },
-        EditorWinbarFileNC = { fg = c.overlay1, bg = inactive_bg },
-        EditorWinbarSepNC = { fg = c.surface1, bg = inactive_bg },
+        EditorWinbar = { fg = overlay1, bg = base },
+        EditorWinbarMark = { fg = c.blue, bg = base },
+        EditorWinbarSep = { fg = surface2, bg = base },
+        EditorWinbarFile = { fg = text, bg = base, bold = true },
+        EditorWinbarModified = { fg = c.yellow, bg = base },
+        EditorWinbarNC = { fg = overlay0, bg = inactive_bg },
+        EditorWinbarFileNC = { fg = overlay1, bg = inactive_bg },
+        EditorWinbarSepNC = { fg = surface1, bg = inactive_bg },
         EditorWinbarModifiedNC = { fg = c.yellow, bg = inactive_bg },
-        SnacksPickerDir = { fg = c.overlay1 },
+        SnacksPickerNormal = { fg = text, bg = popup },
+        SnacksPickerList = { fg = text, bg = popup },
+        SnacksPickerInput = { fg = text, bg = popup },
+        SnacksPickerPreview = { fg = text, bg = base },
+        SnacksPickerBorder = { fg = surface2, bg = popup },
+        SnacksPickerInputBorder = { fg = c.blue, bg = popup },
+        SnacksPickerPreviewBorder = { fg = surface2, bg = base },
+        SnacksPickerDir = { fg = overlay1 },
         SnacksPickerPrompt = accent,
         SnacksPickerMatch = accent,
-        SnacksPickerListCursorLine = { bg = c.surface1 },
+        SnacksPickerListCursorLine = { bg = mix(c.blue, surface0, 0.24) },
         SnacksPickerGitStatusAdded = { link = "GitSignsAdd" },
         SnacksPickerGitStatusModified = { link = "GitSignsChange" },
         SnacksPickerGitStatusDeleted = { link = "GitSignsDelete" },
         SnacksPickerGitStatusStaged = { fg = c.teal },
-        SnacksPickerTitle = { link = "FloatTitle" },
-        SnacksPickerPreviewTitle = { link = "FloatTitle" },
-        SnacksIndent = { fg = blend(c.surface1, c.base, 0.55) },
-        SnacksIndentScope = { fg = blend(c.blue, c.surface1, 0.55) },
+        SnacksPickerTitle = { fg = c.blue, bg = popup, bold = true },
+        SnacksPickerPreviewTitle = { fg = c.blue, bg = base, bold = true },
+        SnacksDiffAdd = { bg = mix(c.green, base, 0.13) },
+        SnacksDiffDelete = { bg = mix(c.red, base, 0.13) },
+        SnacksDiffContext = { bg = base },
+        SnacksDiffAddLineNr = { fg = c.green, bg = mix(c.green, base, 0.18) },
+        SnacksDiffDeleteLineNr = { fg = c.red, bg = mix(c.red, base, 0.18) },
+        SnacksDiffContextLineNr = { fg = overlay0, bg = base },
+        SnacksIndent = { fg = mix(surface1, base, 0.55) },
+        SnacksIndentScope = { fg = mix(c.blue, surface1, 0.6) },
         SnacksWords = { link = "LspReferenceText" },
         SnacksInputIcon = accent,
         SnacksInputTitle = { link = "FloatTitle" },
         SnacksInputBorder = { fg = c.blue, bg = popup },
-        SnacksNotifierInfo = { fg = c.text, bg = popup },
-        SnacksNotifierWarn = { fg = c.text, bg = popup },
-        SnacksNotifierError = { fg = c.text, bg = popup },
-        SnacksNotifierDebug = { fg = c.text, bg = popup },
-        SnacksNotifierTrace = { fg = c.text, bg = popup },
+        SnacksNotifierInfo = { fg = text, bg = popup },
+        SnacksNotifierWarn = { fg = text, bg = popup },
+        SnacksNotifierError = { fg = text, bg = popup },
+        SnacksNotifierDebug = { fg = text, bg = popup },
+        SnacksNotifierTrace = { fg = text, bg = popup },
         SnacksNotifierIconInfo = { fg = c.blue, bg = popup },
         SnacksNotifierIconWarn = { fg = c.yellow, bg = popup },
         SnacksNotifierIconError = { fg = c.red, bg = popup },
-        SnacksNotifierIconDebug = { fg = c.overlay1, bg = popup },
-        SnacksNotifierIconTrace = { fg = c.mauve, bg = popup },
+        SnacksNotifierIconDebug = { fg = overlay1, bg = popup },
+        SnacksNotifierIconTrace = { fg = c.magenta, bg = popup },
         SnacksNotifierTitleInfo = { fg = c.blue, bg = popup, bold = true },
         SnacksNotifierTitleWarn = { fg = c.yellow, bg = popup, bold = true },
         SnacksNotifierTitleError = { fg = c.red, bg = popup, bold = true },
-        SnacksNotifierTitleDebug = { fg = c.overlay1, bg = popup, bold = true },
-        SnacksNotifierTitleTrace = { fg = c.mauve, bg = popup, bold = true },
-        SnacksNotifierBorderInfo = { fg = blend(c.blue, c.surface2, 0.55), bg = popup },
-        SnacksNotifierBorderWarn = { fg = blend(c.yellow, c.surface2, 0.6), bg = popup },
-        SnacksNotifierBorderError = { fg = blend(c.red, c.surface2, 0.65), bg = popup },
-        SnacksNotifierBorderDebug = { fg = c.surface2, bg = popup },
-        SnacksNotifierBorderTrace = { fg = blend(c.mauve, c.surface2, 0.55), bg = popup },
+        SnacksNotifierTitleDebug = { fg = overlay1, bg = popup, bold = true },
+        SnacksNotifierTitleTrace = { fg = c.magenta, bg = popup, bold = true },
+        SnacksNotifierBorderInfo = { fg = mix(c.blue, surface2, 0.6), bg = popup },
+        SnacksNotifierBorderWarn = { fg = mix(c.yellow, surface2, 0.6), bg = popup },
+        SnacksNotifierBorderError = { fg = mix(c.red, surface2, 0.65), bg = popup },
+        SnacksNotifierBorderDebug = { fg = surface2, bg = popup },
+        SnacksNotifierBorderTrace = { fg = mix(c.magenta, surface2, 0.6), bg = popup },
         EditorConfirmBorder = { fg = c.blue, bg = popup },
-        EditorConfirmTitle = { fg = c.overlay1, bg = popup },
-        EditorTerminal = { fg = c.text, bg = c.mantle },
-        EditorSidebar = { fg = c.text, bg = c.mantle },
-        EditorSidebarTitle = { fg = c.blue, bg = c.crust, bold = true },
-        EditorSidebarTitleBadge = { fg = c.peach, bg = c.crust, bold = true },
+        EditorConfirmTitle = { fg = overlay1, bg = popup },
+        EditorTerminal = { fg = text, bg = mantle },
+        EditorSidebar = { fg = text, bg = mantle },
+        EditorSidebarTitle = { fg = c.blue, bg = crust, bold = true },
+        EditorSidebarTitleBadge = { fg = c.orange, bg = crust, bold = true },
         EditorSidebarRoot = { fg = c.blue, bold = true },
         EditorSidebarRootIcon = { fg = c.blue },
-        EditorSidebarBranch = { fg = c.overlay1, italic = true },
-        EditorSidebarDirectory = { fg = c.text, bold = true },
-        EditorSidebarFolderIcon = { fg = blend(c.blue, c.text, 0.72) },
-        EditorSidebarChevron = { fg = c.overlay0 },
+        EditorSidebarBranch = { fg = overlay1, italic = true },
+        EditorSidebarDirectory = { fg = text, bold = true },
+        EditorSidebarFolderIcon = { fg = mix(c.blue, text, 0.72) },
+        EditorSidebarChevron = { fg = overlay0 },
         EditorSidebarChevronActive = { fg = c.blue },
-        EditorSidebarIndent = { fg = c.surface1 },
-        EditorSidebarIndentActive = { fg = blend(c.blue, c.surface1, 0.45) },
-        EditorSidebarMuted = { fg = c.overlay1 },
-        EditorSidebarHidden = { fg = c.overlay1 },
-        EditorSidebarIgnored = { fg = c.overlay0, italic = true },
+        EditorSidebarIndent = { fg = surface1 },
+        EditorSidebarIndentActive = { fg = mix(c.blue, surface1, 0.5) },
+        EditorSidebarMuted = { fg = overlay1 },
+        EditorSidebarHidden = { fg = overlay1 },
+        EditorSidebarIgnored = { fg = overlay0, italic = true },
         EditorSidebarSymlink = { fg = c.teal },
         EditorSidebarCurrent = { fg = c.blue, bold = true },
-        EditorSidebarActiveLine = { bg = blend(c.blue, c.mantle, 0.085) },
-        EditorSidebarCursor = { bg = blend(c.blue, c.surface0, 0.16) },
-        EditorSidebarSeparator = { fg = c.surface0, bg = c.mantle },
-        EditorSidebarTransferMove = { fg = c.mauve, italic = true },
-        EditorSidebarTransferMoveBadge = { fg = c.mauve, bold = true },
+        EditorSidebarActiveLine = { bg = mix(c.blue, mantle, 0.1) },
+        EditorSidebarCursor = { bg = mix(c.blue, surface0, 0.2) },
+        EditorSidebarSeparator = { fg = surface0, bg = mantle },
+        EditorSidebarTransferMove = { fg = c.magenta, italic = true },
+        EditorSidebarTransferMoveBadge = { fg = c.magenta, bold = true },
         EditorSidebarTransferCopyBadge = { fg = c.teal, bold = true },
-        EditorTreeHintKey = { fg = c.blue, bg = c.surface0, bold = true },
-        EditorTreeHintKeySep = { fg = c.overlay0, bg = c.surface0 },
-        EditorTreeHintKeyPartial = { fg = c.peach, bg = c.surface0, bold = true },
-        EditorTreeHintKeyActive = { fg = c.crust, bg = c.peach, bold = true },
-        EditorTreeHintKeyAccent = { fg = c.crust, bg = c.mauve, bold = true },
-        EditorTreeHintDesc = { fg = c.overlay1, bg = c.mantle },
-        EditorTreeHintDescActive = { fg = c.peach, bg = c.mantle },
+        EditorTreeHintKey = { fg = c.blue, bg = surface0, bold = true },
+        EditorTreeHintKeySep = { fg = overlay0, bg = surface0 },
+        EditorTreeHintKeyPartial = { fg = c.orange, bg = surface0, bold = true },
+        EditorTreeHintKeyActive = { fg = crust, bg = c.orange, bold = true },
+        EditorTreeHintKeyAccent = { fg = crust, bg = c.magenta, bold = true },
+        EditorTreeHintDesc = { fg = overlay1, bg = mantle },
+        EditorTreeHintDescActive = { fg = c.orange, bg = mantle },
       }
+
       for state, color in pairs({
         Staged = c.green,
         Worktree = c.yellow,
         Untracked = c.teal,
         Conflict = c.red,
       }) do
-        highlights["EditorGit" .. state] = { fg = color }
-        highlights["EditorGitStatus" .. state] = { fg = color, bg = c.surface0 }
-        highlights["EditorGitWinbar" .. state] = { fg = color, bg = c.base }
+        custom["EditorGit" .. state] = { fg = color }
+        custom["EditorGitStatus" .. state] = { fg = color, bg = surface0 }
+        custom["EditorGitWinbar" .. state] = { fg = color, bg = base }
       end
+
       for style, color in pairs(accents) do
         local tone = c[color]
-        local line = blend(tone, c.base, 0.065)
-        highlights["EditorMode" .. style] = { fg = c.crust, bg = tone, bold = true }
-        highlights["EditorModeEdge" .. style] = { fg = tone, bg = c.surface0 }
-        highlights["EditorModePillEdge" .. style] = { fg = tone, bg = c.mantle }
-        highlights["EditorRuler" .. style] = { fg = tone, bg = c.surface0, bold = true }
-        highlights["EditorLine" .. style] = { bg = line }
-        highlights["EditorLineNumber" .. style] = { fg = tone, bold = true }
+        local line = mix(tone, base, 0.075)
+        custom["EditorMode" .. style] = { fg = crust, bg = tone, bold = true }
+        custom["EditorModeEdge" .. style] = { fg = tone, bg = surface0 }
+        custom["EditorModePillEdge" .. style] = { fg = tone, bg = mantle }
+        custom["EditorRuler" .. style] = { fg = tone, bg = surface0, bold = true }
+        custom["EditorLine" .. style] = { bg = line }
+        custom["EditorLineNumber" .. style] = { fg = tone, bold = true }
       end
-      return highlights
+
+      for group, spec in pairs(custom) do
+        hl[group] = spec
+      end
     end,
   })
 
@@ -266,7 +324,7 @@ function M.setup()
     end,
   })
 
-  vim.cmd.colorscheme("catppuccin-mocha")
+  vim.cmd.colorscheme("tokyonight-night")
 end
 
 return M

@@ -57,9 +57,17 @@ function M.setup()
         size = { width = "54%", height = "auto" },
       },
       cmdline_popupmenu = {
-        position = { row = 4, col = "31%" },
-        size = { width = "24%", max_height = 10 },
-        border = { style = "none", padding = { 0, 1 } },
+        relative = "editor",
+        position = { row = 5, col = "50%" },
+        size = { width = "54%", max_height = 10 },
+        border = { style = "rounded", padding = { 0, 1 } },
+        win_options = {
+          winhighlight = {
+            Normal = "NoicePopupmenu",
+            FloatBorder = "NoicePopupmenuBorder",
+            CursorLine = "NoicePopupmenuSelected",
+          },
+        },
       },
     },
   })

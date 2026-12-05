@@ -36,7 +36,7 @@ vim.o.foldenable = true
 vim.opt.clipboard:append("unnamedplus")
 
 local plugins = {
-  { name = "catppuccin", src = "https://github.com/catppuccin/nvim", version = "edefef779ab08ce1a4a404713e3012b0d202bd35" },
+  { name = "tokyonight.nvim", src = "https://github.com/folke/tokyonight.nvim", version = "cdc07ac78467a233fd62c493de29a17e0cf2b2b6" },
   { name = "mini.icons", src = "https://github.com/nvim-mini/mini.icons", version = "98faae31e9be1cc054ae63485e58ceb185efcad0" },
   { name = "snacks.nvim", src = "https://github.com/folke/snacks.nvim", version = "882c996cf28183f4d63640de0b4c02ec886d01f2" },
   { name = "nui.nvim", src = "https://github.com/MunifTanjim/nui.nvim", version = "10fc361835c856ba4233ef5ea135b919bf3dce97" },

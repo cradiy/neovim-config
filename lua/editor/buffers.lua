@@ -8,7 +8,7 @@ end
 function M.setup()
   local bufferline = require("bufferline")
   local tree = require("editor.tree")
-  local colors = require("catppuccin.palettes").get_palette("mocha")
+  local colors = require("editor.theme").palette()
 
   bufferline.setup({
     options = {
@@ -38,7 +38,7 @@ function M.setup()
         end
         return icon, highlight
       end,
-      indicator = { style = "icon", icon = "▏" },
+      indicator = { style = "icon", icon = "▎" },
       separator_style = { " ", " " },
       modified_icon = "●",
       max_name_length = 24,
@@ -54,17 +54,32 @@ function M.setup()
     },
     highlights = {
       fill = { bg = colors.mantle },
-      background = { fg = colors.overlay1, bg = colors.mantle },
-      buffer_visible = { fg = colors.text, bg = colors.base, italic = false },
-      buffer_selected = { fg = colors.text, bg = colors.surface0, bold = true, italic = false },
-      indicator_selected = { fg = colors.blue, bg = colors.surface0 },
-      indicator_visible = { bg = colors.base },
+      background = { fg = colors.overlay0, bg = colors.mantle },
+      buffer_visible = { fg = colors.overlay1, bg = colors.base, italic = false },
+      buffer_selected = { fg = colors.text, bg = colors.tab_active, bold = true, italic = false },
+      indicator_selected = { fg = colors.blue, bg = colors.tab_active },
+      indicator_visible = { fg = colors.surface1, bg = colors.base },
       modified = { fg = colors.yellow, bg = colors.mantle },
       modified_visible = { fg = colors.yellow, bg = colors.base },
-      modified_selected = { fg = colors.yellow, bg = colors.surface0 },
-      duplicate = { fg = colors.overlay1, bg = colors.mantle, italic = false },
+      modified_selected = { fg = colors.yellow, bg = colors.tab_active },
+      duplicate = { fg = colors.overlay0, bg = colors.mantle, italic = false },
       duplicate_visible = { fg = colors.overlay1, bg = colors.base, italic = false },
-      duplicate_selected = { fg = colors.overlay1, bg = colors.surface0, italic = false },
+      duplicate_selected = { fg = colors.overlay1, bg = colors.tab_active, italic = false },
+      diagnostic = { fg = colors.overlay0, bg = colors.mantle },
+      diagnostic_visible = { fg = colors.overlay1, bg = colors.base },
+      diagnostic_selected = { fg = colors.text, bg = colors.tab_active, bold = true },
+      error = { fg = colors.red, bg = colors.mantle },
+      error_visible = { fg = colors.red, bg = colors.base },
+      error_selected = { fg = colors.red, bg = colors.tab_active, bold = true },
+      error_diagnostic = { fg = colors.red, bg = colors.mantle },
+      error_diagnostic_visible = { fg = colors.red, bg = colors.base },
+      error_diagnostic_selected = { fg = colors.red, bg = colors.tab_active, bold = true },
+      warning = { fg = colors.yellow, bg = colors.mantle },
+      warning_visible = { fg = colors.yellow, bg = colors.base },
+      warning_selected = { fg = colors.yellow, bg = colors.tab_active, bold = true },
+      warning_diagnostic = { fg = colors.yellow, bg = colors.mantle },
+      warning_diagnostic_visible = { fg = colors.yellow, bg = colors.base },
+      warning_diagnostic_selected = { fg = colors.yellow, bg = colors.tab_active, bold = true },
       offset_separator = { fg = colors.surface1, bg = colors.mantle },
       trunc_marker = { fg = colors.overlay1, bg = colors.mantle },
     },
