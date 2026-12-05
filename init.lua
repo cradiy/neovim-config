@@ -58,6 +58,17 @@ local plugins = {
   { name = "mini.surround", src = "https://github.com/nvim-mini/mini.surround", version = "77f376bdebb3440ad13bc40b48062b29bccb7577" },
   { name = "mini.ai", src = "https://github.com/nvim-mini/mini.ai", version = "813d10a43d5d4eda4816e6a27eb6bf6250f75ea8" },
   { name = "grug-far.nvim", src = "https://github.com/MagicDuck/grug-far.nvim", version = "11595bf747edc270bce2069d1020502ad4ae56cf" },
+  { name = "friendly-snippets", src = "https://github.com/rafamadriz/friendly-snippets", version = "6cd7280adead7f586db6fccbd15d2cac7e2188b9" },
+  { name = "lazydev.nvim", src = "https://github.com/folke/lazydev.nvim", version = "ff2cbcba459b637ec3fd165a2be59b7bbaeedf0d" },
+  { name = "blink.cmp", src = "https://github.com/saghen/blink.cmp", version = "v1.10.2" },
+  { name = "schemastore.nvim", src = "https://github.com/b0o/schemastore.nvim", version = "b4a92475bb6928810b66a0dd2fd86bea44089aba" },
+  { name = "nvim-lspconfig", src = "https://github.com/neovim/nvim-lspconfig", version = "684cb45c2faa24ce463b4fe9aaf011bfe1e0fb26" },
+  { name = "mason.nvim", src = "https://github.com/mason-org/mason.nvim", version = "2a6940af80375532e5e9e7c1f2fc6319a1b7a69d" },
+  { name = "mason-lspconfig.nvim", src = "https://github.com/mason-org/mason-lspconfig.nvim", version = "40276c4df7e6bdce6801d6c035c6227f9115a855" },
+  { name = "conform.nvim", src = "https://github.com/stevearc/conform.nvim", version = "016802de402556da54c36bd7359b441266b01cdd" },
+  { name = "trouble.nvim", src = "https://github.com/folke/trouble.nvim", version = "bd67efe408d4816e25e8491cc5ad4088e708a69a" },
+  { name = "crates.nvim", src = "https://github.com/Saecki/crates.nvim", version = "694357861ec9ebf12475ddcdd04ea45a0923c32d" },
+  { name = "rustaceanvim", src = "https://github.com/mrcjkb/rustaceanvim", version = "9cb125de42c0256ed1bc1f9ded8d8f0381317a17" },
 }
 
 vim.pack.add(plugins, { confirm = false })
@@ -70,6 +81,9 @@ require("editor.session").setup()
 require("editor.treesitter").setup()
 require("editor.prose").setup()
 require("editor.editing").setup()
+require("editor.completion").setup()
+require("editor.lsp").setup()
+require("editor.rust").setup()
 require("editor.cmdline").setup()
 require("editor.buffers").setup()
 require("editor.git").setup()

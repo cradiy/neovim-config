@@ -674,6 +674,7 @@ function M.setup()
   }
   for _, group in ipairs({
     { "b", "Buffers" },
+    { "c", "Code" },
     { "f", "Files" },
     { "g", "Git" },
     { "gh", "Hunks" },
@@ -681,6 +682,7 @@ function M.setup()
     { "q", "Session" },
     { "s", "Search" },
     { "u", "UI" },
+    { "x", "Diagnostics" },
   }) do
     local prefix = "<leader>" .. group[1]
     key_specs[#key_specs + 1] = { prefix, group = group[2] }
