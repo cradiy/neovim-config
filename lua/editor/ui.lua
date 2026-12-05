@@ -77,6 +77,126 @@ local function status_git(buf)
   return table.concat(parts)
 end
 
+local function keycap(key, desc, active, key_group)
+  local kgroup = key_group or (active and "EditorTreeHintKeyActive" or "EditorTreeHintKey")
+  local dgroup = active and "EditorTreeHintDescActive" or "EditorTreeHintDesc"
+  local chip = ("%%#%s# %s %%#StatusLine#"):format(kgroup, key)
+  if desc and desc ~= "" then
+    return chip .. ("%%#%s# %s"):format(dgroup, desc)
+  end
+  return chip
+end
+
+local function filter_keycap(show_hidden, show_ignored, with_desc)
+  local chip
+  if show_hidden and show_ignored then
+    chip = "%#EditorTreeHintKeyActive# H/I %#StatusLine#"
+  elseif not show_hidden and not show_ignored then
+    chip = "%#EditorTreeHintKey# H/I %#StatusLine#"
+  else
+    local h_hl = show_hidden and "EditorTreeHintKeyPartial" or "EditorTreeHintKey"
+    local i_hl = show_ignored and "EditorTreeHintKeyPartial" or "EditorTreeHintKey"
+    chip = ("%%#%s# H%%#EditorTreeHintKeySep#/%%#%s#I %%#StatusLine#"):format(h_hl, i_hl)
+  end
+  if not with_desc then
+    return chip
+  end
+  local h_desc = show_hidden and "EditorTreeHintDescActive" or "EditorTreeHintDesc"
+  local i_desc = show_ignored and "EditorTreeHintDescActive" or "EditorTreeHintDesc"
+  return chip .. (" %%#%s#Hidden%%#EditorTreeHintDesc#/%%#%s#Ignored"):format(h_desc, i_desc)
+end
+
+local function tree_selected_segment(info)
+  if not info or vim.o.columns < 64 then
+    return "%#EditorStatusPath# %#EditorStatusEdge#"
+  end
+  local icon
+  if info.is_root then
+    icon = info.expanded and "󱉭" or "󰉋"
+  elseif info.directory then
+    local default_dir_icon = MiniIcons.get("directory", "__default__")
+    local dir_icon = MiniIcons.get("directory", info.name)
+    icon = dir_icon == default_dir_icon and (info.expanded and "" or "") or dir_icon
+  else
+    icon = MiniIcons.get("file", info.name)
+  end
+  local dir_prefix = ""
+  if info.dir ~= "" and vim.o.columns >= 80 then
+    local max_dir = math.min(26, math.floor(vim.o.columns / 5))
+    dir_prefix = ("%%.%d(%s%%)"):format(max_dir, status_text(info.dir))
+  end
+  local name = status_text(info.name) .. (info.directory and "/" or "")
+  local suffix = info.is_link and "%#EditorStatusPath# ↗" or ""
+  local git_badge = ""
+  local repo = git_status.for_path(info.path)
+  if repo then
+    local mark = repo.files[info.path] or (not info.is_root and info.directory and repo.directories[info.path])
+    if mark then
+      local state_name = mark.group:gsub("^EditorGit", "")
+      local symbol = repo.files[info.path] and mark.symbol or "•"
+      git_badge = (" %%#EditorGitStatus%s#%s"):format(state_name, symbol)
+    end
+  end
+  return "%#EditorStatusPath# " .. icon .. " %<" .. dir_prefix .. "%#EditorStatusFile#" .. name
+    .. suffix .. git_badge .. " %#EditorStatusEdge#"
+end
+
+local function tree_statusline()
+  local tree = require("editor.tree")
+  local info = tree.selected_info()
+  local counter = info and ("%#EditorStatusEdge#%#EditorRulerNormal# " .. info.row .. "/" .. info.total .. " ") or ""
+  local action, name, running = tree.pending_transfer()
+  if action then
+    local right_hint = running and "%#EditorTreeHintDesc#Working…"
+      or (keycap("v", "Apply", false, "EditorTreeHintKeyAccent") .. "  " .. keycap("Esc", "Cancel"))
+    local counter_visual = info and ("%#EditorStatusEdge#%#EditorRulerVisual# " .. info.row .. "/" .. info.total .. " ") or ""
+    return "%#EditorModeVisual# 󰆐 " .. action:upper() .. " %#EditorModeEdgeVisual#%#EditorStatusFile# "
+      .. status_text(name) .. " %#EditorStatusEdge#%#StatusLine#%= " .. right_hint .. "  " .. counter_visual
+  end
+
+  local left = "%#EditorModeNormal# 󰙅 FILES %#EditorModeEdgeNormal#" .. tree_selected_segment(info)
+  local show_hidden = info and info.show_hidden or false
+  local show_ignored = info and info.show_ignored or false
+  local hints
+  if vim.o.columns >= 132 then
+    hints = {
+      keycap("o", "Open"),
+      keycap("a", "New"),
+      keycap("r", "Rename"),
+      keycap("d", "Trash"),
+      keycap("m/c", "Move/Copy"),
+      filter_keycap(show_hidden, show_ignored, true),
+      keycap("R", "Refresh"),
+    }
+  elseif vim.o.columns >= 106 then
+    hints = {
+      keycap("o", "Open"),
+      keycap("a", "New"),
+      keycap("r", "Rename"),
+      keycap("d", "Trash"),
+      keycap("m/c", "Ops"),
+      filter_keycap(show_hidden, show_ignored, true),
+      keycap("R", "Refresh"),
+    }
+  elseif vim.o.columns >= 84 then
+    hints = {
+      keycap("o", "Open"),
+      keycap("a", "New"),
+      keycap("r", "Rename"),
+      keycap("d", "Trash"),
+      filter_keycap(show_hidden, show_ignored, false),
+      keycap("R"),
+    }
+  else
+    hints = {
+      keycap("o", "Open"),
+      keycap("a/r/d"),
+      keycap("q", "Close"),
+    }
+  end
+  return left .. "%#StatusLine#%= " .. table.concat(hints, "  ") .. "  " .. counter
+end
+
 function M.statusline()
   local win = tonumber(vim.g.statusline_winid) or vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
@@ -85,14 +205,7 @@ function M.statusline()
     return ""
   end
   if filetype == "editor_tree" then
-    local action, name, running = require("editor.tree").pending_transfer()
-    if action then
-      local hint = running and "Working…" or "v Apply   Esc Cancel"
-      return "%#EditorModeVisual# " .. action .. " %#StatusLine#  %<" .. status_text(name)
-        .. "%=%#EditorPosition# " .. hint .. " "
-    end
-    local filters = vim.o.columns >= 94 and "   H Hidden   I Ignored   R Refresh" or ""
-    return "%#StatusLine#  Files%=%#EditorPosition# a New   r Rename   d Trash   m Move   c Copy   x Cut" .. filters .. " "
+    return tree_statusline()
   end
 
   local mode = current_mode()
@@ -126,11 +239,16 @@ function M.setup()
     end,
   })
   local snacks = require("snacks")
+  local images = require("editor.image")
   local function search(source)
     return function() snacks.picker[source]({ cwd = project.root() }) end
   end
   local find_files, grep = search("files"), search("grep")
   snacks.setup({
+    image = images.config,
+    styles = {
+      snacks_image = { relative = "editor" },
+    },
     dashboard = {
       width = 32,
       preset = {
@@ -168,6 +286,7 @@ function M.setup()
       win = { input = { keys = { ["<Esc>"] = { "close", mode = { "n", "i" } } } } },
     },
   })
+  images.setup()
 
   local map = vim.keymap.set
   map("n", "<leader>ff", find_files, { desc = "Find files" })

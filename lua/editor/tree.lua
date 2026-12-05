@@ -5,6 +5,7 @@ local project = require("editor.project")
 local git_status = require("editor.git_status")
 local files = require("editor.tree_files")
 local namespace = api.nvim_create_namespace("EditorFileTree")
+local active_line_ns = api.nvim_create_namespace("EditorFileTreeActiveLine")
 local tabs = {}
 local transfer
 
@@ -22,25 +23,34 @@ local function root_node(path)
   return { path = path, real = uv.fs_realpath(path) or path, name = vim.fs.basename(path), directory = true }
 end
 
-local function filter_labels(state)
-  if state.show_hidden and state.show_ignored then
-    return "H  I"
+local function filter_labels(state, compact)
+  local parts = {}
+  if state.show_hidden then
+    parts[#parts + 1] = compact and "H" or "󰈈 H"
   end
-  return state.show_hidden and "H" or state.show_ignored and "I" or ""
+  if state.show_ignored then
+    parts[#parts + 1] = compact and "I" or "󰜺 I"
+  end
+  return table.concat(parts, " ")
 end
 
 function M.tabline_header()
   local state = tabs[api.nvim_get_current_tabpage()]
-  local title = "Files"
+  local title = "󰙅 Files"
   if not is_open(state) then
     return title
   end
-  local filters = filter_labels(state)
+  local filters = filter_labels(state, false)
   if filters == "" then
     return title
   end
   local width = api.nvim_win_get_width(state.win) - 2
-  return title .. string.rep(" ", math.max(1, width - #title - #filters)) .. filters
+  local gap = width - vim.fn.strdisplaywidth(title) - vim.fn.strdisplaywidth(filters)
+  if gap < 1 then
+    filters = filter_labels(state, true)
+    gap = width - vim.fn.strdisplaywidth(title) - vim.fn.strdisplaywidth(filters)
+  end
+  return title .. string.rep(" ", math.max(1, gap)) .. filters
 end
 
 local function top_window(layout)
@@ -65,8 +75,10 @@ local function uses_tabline_heading(state)
 end
 
 local function update_heading(state)
+  local filters = filter_labels(state, false)
+  local badge = filters ~= "" and ("%#EditorSidebarTitleBadge#" .. filters .. " ") or " "
   local heading = uses_tabline_heading(state) and ""
-    or "%#EditorSidebarTitle# Files%=" .. filter_labels(state) .. " "
+    or ("%#EditorSidebarTitle# 󰙅 Files%=" .. badge)
   if vim.wo[state.win].winbar ~= heading then
     vim.wo[state.win].winbar = heading
   end
@@ -87,7 +99,8 @@ local function children(state, directory)
     if name ~= ".git" then
       local path = vim.fs.joinpath(directory.path, name)
       local real = vim.fs.joinpath(directory.real, name)
-      if kind == "link" then
+      local is_link = kind == "link"
+      if is_link then
         real = uv.fs_realpath(path)
         local stat = real and uv.fs_stat(real)
         kind = stat and stat.type
@@ -96,7 +109,14 @@ local function children(state, directory)
         end
       end
       if kind == "directory" or kind == "file" then
-        entries[#entries + 1] = { name = name, path = path, real = real, parent = directory.path, directory = kind == "directory" }
+        entries[#entries + 1] = {
+          name = name,
+          path = path,
+          real = real,
+          parent = directory.path,
+          directory = kind == "directory",
+          is_link = is_link,
+        }
       end
     end
   end
@@ -112,8 +132,59 @@ local function children(state, directory)
   return entries
 end
 
+local function update_active_line(state)
+  if not is_open(state) then
+    return
+  end
+  api.nvim_buf_clear_namespace(state.buf, active_line_ns, 0, -1)
+  if not state.active_row then
+    return
+  end
+  local cursor_row = api.nvim_win_get_cursor(state.win)[1]
+  if cursor_row ~= state.active_row then
+    api.nvim_buf_set_extmark(state.buf, active_line_ns, state.active_row - 1, 0, {
+      line_hl_group = "EditorSidebarActiveLine",
+      priority = 10,
+    })
+  end
+end
+
 local function selected(state)
   return state.rows[api.nvim_win_get_cursor(state.win)[1]]
+end
+
+function M.selected_info()
+  local state = tabs[api.nvim_get_current_tabpage()]
+  if not is_open(state) then
+    return nil
+  end
+  local cursor_row = api.nvim_win_get_cursor(state.win)[1]
+  local node = state.rows[cursor_row]
+  if not node then
+    return nil
+  end
+  local is_root = node.parent == nil
+  local rel = vim.fs.relpath(state.root.path, node.path)
+  local dir = ""
+  if not is_root and rel and rel ~= "." then
+    local parent_rel = vim.fs.dirname(rel)
+    if parent_rel and parent_rel ~= "." then
+      dir = parent_rel .. "/"
+    end
+  end
+  return {
+    name = node.name,
+    dir = dir,
+    path = node.path,
+    directory = node.directory,
+    expanded = node.directory and state.expanded[node.path] == true or false,
+    is_root = is_root,
+    is_link = node.is_link == true,
+    row = cursor_row,
+    total = #state.rows,
+    show_hidden = state.show_hidden == true,
+    show_ignored = state.show_ignored == true,
+  }
 end
 
 local function fit_name(name, width)
@@ -147,62 +218,163 @@ local function render(state, target)
       end
     end
   end
-  local width = api.nvim_win_get_width(state.win)
-  local target_row, parent_row = nil, 1
-  update_heading(state)
-
-  local function add(node, depth, is_ignored)
-    local row = #lines + 1
-    local active = node.path == state.current
-    local arrow = node.directory and (state.expanded[node.path] and "▾ " or "▸ ") or "  "
-    local indent = (active and "▎ " or "  ") .. string.rep("  ", depth)
-    local icon, icon_highlight = MiniIcons.get(node.directory and "directory" or "file", node.name)
-    local prefix = indent .. arrow
-    local label = prefix .. icon .. " "
-    local name = vim.fn.strtrans(node.name)
-    if repo then
-      local file = repo.files[node.path]
-      local directory = node.directory and repo.directories[node.path]
-      local mark = file or directory
-      if mark then
-        badges[row] = { file and mark.symbol or "·", mark.group }
-        name = fit_name(name, math.max(1, width - vim.fn.strdisplaywidth(label) - 3))
+  local active_ancestors = {}
+  if state.current then
+    for parent in vim.fs.parents(state.current) do
+      active_ancestors[parent] = true
+      if parent == state.root.path then
+        break
       end
     end
-    lines[row] = label .. name
-    rows[row] = node
-    local text_group = node.directory and "EditorSidebarDirectory" or "EditorSidebar"
-    if active then
-      text_group = "EditorSidebarCurrent"
-    elseif is_ignored then
-      text_group = "EditorSidebarMuted"
+  end
+  local default_dir_icon = MiniIcons.get("directory", "__default__")
+  local width = api.nvim_win_get_width(state.win)
+  local target_row, parent_row, active_row = nil, 1, nil
+  update_heading(state)
+
+  local function add(node, depth, is_ignored, guides)
+    local row = #lines + 1
+    local is_root = depth == 0
+    local active = node.path == state.current
+    local is_hidden = not is_root and node.name:sub(1, 1) == "."
+    local is_transfer = transfer and transfer.path == node.path
+    local is_transfer_move = is_transfer and transfer.action ~= "Copy"
+    local expanded = node.directory and state.expanded[node.path]
+    local chunks, row_hl = {}, {}
+    local col = 0
+    local function push(text, hl)
+      if text == "" then
+        return
+      end
+      chunks[#chunks + 1] = text
+      local next_col = col + #text
+      if hl then
+        row_hl[#row_hl + 1] = { col, next_col, hl }
+      end
+      col = next_col
     end
-    highlights[row] = {
-      { #indent, #prefix, "EditorSidebarMuted" },
-      { #prefix, #prefix + #icon, icon_highlight },
-      { #label, -1, text_group },
-    }
+
     if active then
-      table.insert(highlights[row], { 0, #"▎", "EditorSidebarCurrent" })
+      push("▎ ", "EditorSidebarCurrent")
+      active_row = row
+    else
+      push("  ")
+    end
+
+    for _, is_active_guide in ipairs(guides) do
+      push("│ ", is_active_guide and "EditorSidebarIndentActive" or "EditorSidebarIndent")
+    end
+
+    if not is_root then
+      if node.directory then
+        local chevron = expanded and " " or " "
+        local chevron_hl = active_ancestors[node.path] and "EditorSidebarChevronActive" or "EditorSidebarChevron"
+        push(chevron, chevron_hl)
+      else
+        push("  ")
+      end
+    end
+
+    local icon, icon_highlight
+    if is_root then
+      icon = expanded and "󱉭" or "󰉋"
+      icon_highlight = "EditorSidebarRootIcon"
+    elseif node.directory then
+      icon, icon_highlight = MiniIcons.get("directory", node.name)
+      if icon == default_dir_icon then
+        icon = expanded and "" or ""
+        icon_highlight = is_ignored and "EditorSidebarIgnored" or "EditorSidebarFolderIcon"
+      elseif is_ignored then
+        icon_highlight = "EditorSidebarIgnored"
+      end
+    else
+      icon, icon_highlight = MiniIcons.get("file", node.name)
+      if is_ignored then
+        icon_highlight = "EditorSidebarIgnored"
+      end
+    end
+    push(icon, icon_highlight)
+    push(" ")
+
+    local right_chunks = {}
+    local badge_width = 0
+    local function add_badge(text, hl)
+      right_chunks[#right_chunks + 1] = { text, hl }
+      badge_width = badge_width + vim.fn.strdisplaywidth(text)
+    end
+
+    local file_mark = repo and repo.files[node.path] or nil
+    if is_transfer then
+      local symbol = transfer.action == "Copy" and "󰆏 " or "󰆐 "
+      local badge_hl = transfer.action == "Copy" and "EditorSidebarTransferCopyBadge" or "EditorSidebarTransferMoveBadge"
+      add_badge(" " .. symbol .. transfer.action .. " ", badge_hl)
+    elseif is_root and repo and repo.branch and repo.branch ~= "" and width >= 24 then
+      local branch = fit_name(vim.fn.strtrans(repo.branch), math.max(6, math.floor(width * 0.38)))
+      add_badge("  " .. branch .. " ", "EditorSidebarBranch")
+    elseif repo then
+      local dir_mark = not is_root and node.directory and repo.directories[node.path] or nil
+      local mark = file_mark or dir_mark
+      if mark then
+        add_badge(" " .. (file_mark and mark.symbol or "•") .. " ", mark.group)
+      end
+    end
+
+    local prefix_width = vim.fn.strdisplaywidth(table.concat(chunks))
+    local link_suffix = node.is_link and " ↗" or ""
+    local link_width = node.is_link and vim.fn.strdisplaywidth(link_suffix) or 0
+    local reserved = badge_width > 0 and (badge_width + 1) or 1
+    local name = fit_name(vim.fn.strtrans(node.name), math.max(1, width - prefix_width - link_width - reserved))
+
+    local text_group = "EditorSidebar"
+    if is_root then
+      text_group = "EditorSidebarRoot"
+    elseif active then
+      text_group = "EditorSidebarCurrent"
+    elseif is_transfer_move then
+      text_group = "EditorSidebarTransferMove"
+    elseif is_ignored then
+      text_group = "EditorSidebarIgnored"
+    elseif file_mark then
+      text_group = file_mark.group
+    elseif node.directory then
+      text_group = "EditorSidebarDirectory"
+    elseif is_hidden then
+      text_group = "EditorSidebarHidden"
+    end
+    push(name, text_group)
+    if node.is_link then
+      push(link_suffix, "EditorSidebarSymlink")
+    end
+
+    lines[row] = table.concat(chunks)
+    rows[row] = node
+    highlights[row] = row_hl
+    if #right_chunks > 0 then
+      badges[row] = right_chunks
     end
     if node.path == target then
       target_row = row
     elseif target and node.directory and vim.startswith(target, node.path .. "/") then
       parent_row = row
     end
-    if node.directory and state.expanded[node.path] then
+    if expanded then
+      local child_guides = guides
+      if not is_root then
+        child_guides = vim.list_extend(vim.deepcopy(guides), { active_ancestors[node.path] == true })
+      end
       for _, child in ipairs(children(state, node)) do
         local hidden = child.name:sub(1, 1) == "."
         local ignored_child = is_ignored or ignored[child.path]
         if (state.show_hidden or not hidden) and (state.show_ignored or not ignored_child) then
-          add(child, depth + 1, ignored_child)
+          add(child, depth + 1, ignored_child, child_guides)
         end
       end
     end
   end
 
-  add(state.root, 0, root_ignored)
+  add(state.root, 0, root_ignored, {})
   state.rows = rows
+  state.active_row = active_row
   vim.bo[state.buf].modifiable = true
   api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
   vim.bo[state.buf].modifiable = false
@@ -214,12 +386,13 @@ local function render(state, target)
   end
   for row, badge in pairs(badges) do
     api.nvim_buf_set_extmark(state.buf, namespace, row - 1, 0, {
-      virt_text = { { " " .. badge[1] .. " ", badge[2] } },
+      virt_text = badge,
       virt_text_pos = "right_align",
       hl_mode = "combine",
     })
   end
   api.nvim_win_set_cursor(state.win, { target_row or parent_row, 0 })
+  update_active_line(state)
 end
 
 local function follow(state)
@@ -291,6 +464,29 @@ local function activate(state)
   end
   M.focus_editor()
   vim.cmd("edit " .. vim.fn.fnameescape(node.path))
+end
+
+local function preview_image(state)
+  local node = selected(state)
+  if not node or node.directory or not Snacks.image.supports_file(node.path) then
+    vim.notify("Select an image to preview", vim.log.levels.INFO)
+    return
+  end
+  require("editor.image").preview(node.path)
+end
+
+local function open_system(state)
+  local node = selected(state)
+  if not node then
+    return
+  end
+  local ok, err = files.open_system(node.path)
+  if not ok then
+    vim.notify(err, vim.log.levels.ERROR)
+    return
+  end
+  local label = vim.fn.strtrans(node.name) .. (node.directory and "/" or "")
+  vim.notify("Opened " .. label, vim.log.levels.INFO)
 end
 
 local function create_entry(state)
@@ -469,6 +665,14 @@ local function trash_entry(state)
   end)
 end
 
+local function render_open_trees()
+  for _, state in pairs(tabs) do
+    if is_open(state) then
+      render(state)
+    end
+  end
+end
+
 local function stage_transfer(state, action)
   if transfer and transfer.running then
     return
@@ -479,12 +683,14 @@ local function stage_transfer(state, action)
     return
   end
   transfer = { action = action, path = node.path, name = node.name }
+  render_open_trees()
   vim.cmd.redrawstatus()
 end
 
 local function cancel_transfer()
   if transfer and not transfer.running then
     transfer = nil
+    render_open_trees()
     vim.cmd.redrawstatus()
   end
 end
@@ -516,6 +722,7 @@ local function execute_transfer(state, pending, parent, target)
       end
     else
       pending.running = false
+      render_open_trees()
     end
     if err then
       vim.notify(err, vim.log.levels.ERROR)
@@ -566,7 +773,7 @@ local function open(root)
   vim.bo[state.buf].bufhidden = "wipe"
   vim.bo[state.buf].filetype = "editor_tree"
   vim.b[state.buf].editor_project_root = root
-  local width = math.min(30, math.max(18, math.floor(vim.o.columns * 0.28)))
+  local width = math.min(34, math.max(22, math.floor(vim.o.columns * 0.26)))
   state.win = api.nvim_open_win(state.buf, false, { split = "left", win = -1, width = width })
   local options = {
     number = false,
@@ -579,7 +786,7 @@ local function open(root)
     wrap = false,
     cursorline = true,
     winfixwidth = true,
-    winhighlight = "Normal:EditorSidebar,NormalNC:EditorSidebar,CursorLine:EditorSidebarCursor,EndOfBuffer:EditorSidebar",
+    winhighlight = "Normal:EditorSidebar,NormalNC:EditorSidebar,CursorLine:EditorSidebarCursor,EndOfBuffer:EditorSidebar,WinSeparator:EditorSidebarSeparator",
   }
   for name, value in pairs(options) do
     vim.wo[state.win][0][name] = value
@@ -590,6 +797,8 @@ local function open(root)
   end
   map("<CR>", function() activate(state) end, "Open file or toggle directory")
   map("l", function() activate(state) end, "Open file or toggle directory")
+  map("o", function() open_system(state) end, "Open with system default app")
+  map("p", function() preview_image(state) end, "Preview selected image")
   map("h", function()
     local node = selected(state)
     if state.expanded[node.path] then
@@ -604,21 +813,28 @@ local function open(root)
   map("d", function() trash_entry(state) end, "Move file or folder to Trash")
   map("m", function() stage_transfer(state, "Move") end, "Mark for moving")
   map("c", function() stage_transfer(state, "Copy") end, "Mark for copying")
-  map("x", function() stage_transfer(state, "Cut") end, "Cut file or folder")
   map("v", function() apply_transfer(state) end, "Apply marked operation here")
   map("<Esc>", cancel_transfer, "Cancel marked operation")
   map("H", function()
     state.show_hidden = not state.show_hidden
     render(state)
     vim.cmd.redrawtabline()
+    vim.cmd.redrawstatus()
   end, "Toggle hidden files")
   map("I", function()
     state.show_ignored = not state.show_ignored
     render(state)
     vim.cmd.redrawtabline()
+    vim.cmd.redrawstatus()
   end, "Toggle Git-ignored files")
   map("R", function() refresh(state) end, "Refresh tree")
   map("q", toggle, "Close tree")
+  api.nvim_create_autocmd("CursorMoved", {
+    buffer = state.buf,
+    callback = function()
+      update_active_line(state)
+    end,
+  })
   follow(state)
   if #state.rows == 0 then
     render(state)

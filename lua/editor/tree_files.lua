@@ -250,4 +250,25 @@ function M.trash(path)
   return true, #failures > 0 and table.concat(failures, "\n") or nil
 end
 
+function M.open_system(path)
+  if not path or path == "" then
+    return nil, "No file or folder selected"
+  end
+  if not uv.fs_stat(path) then
+    return nil, "The selected path no longer exists"
+  end
+  local ok, handle, err = pcall(vim.ui.open, path)
+  if ok and handle then
+    return true
+  end
+  if vim.fn.executable("gio") == 1 then
+    local started, job = pcall(vim.system, { "gio", "open", "--", path }, { detach = true, stdout = false, stderr = false })
+    if started and job then
+      return true
+    end
+    return nil, tostring(job)
+  end
+  return nil, (ok and err) or tostring(handle) or "No system opener available"
+end
+
 return M
