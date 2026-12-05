@@ -195,12 +195,62 @@ function M.setup()
     changedelete = { text = "▎" },
   }
 
+  local blame_formatter_mod = require("gitsigns.blame_formatter")
+  local function format_blame(name, blame_info)
+    local win = vim.api.nvim_get_current_win()
+    local buf = vim.api.nvim_win_get_buf(win)
+    if vim.bo[buf].buftype ~= "" then
+      return {}
+    end
+    local lnum = vim.api.nvim_win_get_cursor(win)[1] - 1
+    if #vim.diagnostic.get(buf, { lnum = lnum }) > 0 then
+      return {}
+    end
+
+    local text = blame_info.author == "Not Committed Yet"
+      and "  Not Committed Yet"
+      or blame_formatter_mod.expand_string(
+        "  <author>, <author_time:%R> - <summary>",
+        name,
+        blame_info,
+        { self_author_text = "You" }
+      )
+    local line = vim.api.nvim_buf_get_lines(buf, lnum, lnum + 1, false)[1] or ""
+    local occupied = vim.api.nvim_strwidth(line)
+    local blame_ns = vim.api.nvim_get_namespaces().gitsigns_blame
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, { lnum, 0 }, { lnum, -1 }, { details = true })) do
+      local details = mark[4]
+      if details and details.ns_id ~= blame_ns and details.virt_text
+        and (details.virt_text_pos == "eol" or details.virt_text_pos == "inline")
+      then
+        for _, chunk in ipairs(details.virt_text) do
+          occupied = occupied + vim.api.nvim_strwidth(chunk[1] or "")
+        end
+      end
+    end
+
+    local wininfo = vim.fn.getwininfo(win)[1]
+    local avail = vim.api.nvim_win_get_width(win) - (wininfo and wininfo.textoff or 0) - occupied - 3
+    if avail < 16 then
+      return {}
+    end
+    if vim.api.nvim_strwidth(text) > avail then
+      local out = text
+      while #out > 0 and vim.api.nvim_strwidth(out) > avail - 1 do
+        out = vim.fn.strcharpart(out, 0, vim.fn.strchars(out) - 1)
+      end
+      text = out .. "…"
+    end
+    return { { text, "GitSignsCurrentLineBlame" } }
+  end
+
   signs.setup({
     signs = marks,
     signs_staged = marks,
     current_line_blame = true,
-    current_line_blame_opts = { virt_text_pos = "eol", delay = 350 },
-    current_line_blame_formatter = "  <author>, <author_time:%R> - <summary>",
+    current_line_blame_opts = { virt_text_pos = "right_align", delay = 350 },
+    current_line_blame_formatter = format_blame,
+    current_line_blame_formatter_nc = format_blame,
     preview_config = { border = "rounded", row = 1 },
     on_attach = function(buf)
       for key, direction in pairs({ ["]c"] = "next", ["[c"] = "prev" }) do

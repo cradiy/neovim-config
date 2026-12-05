@@ -74,6 +74,7 @@ function M.setup()
     once = true,
     callback = function()
       require("crates").setup({
+        enable_update_available_warning = false,
         completion = {
           crates = { enabled = true },
         },

@@ -1080,16 +1080,65 @@ function M.setup()
         return
       end
       vim.schedule(function()
-        if api.nvim_get_current_buf() ~= event.buf then
+        if not api.nvim_buf_is_valid(event.buf) or api.nvim_get_current_buf() ~= event.buf then
           return
         end
-        api.nvim_win_set_buf(0, api.nvim_create_buf(true, false))
-        api.nvim_buf_delete(event.buf, {})
+        local root = vim.fs.normalize(path)
+        local editor_win = api.nvim_get_current_win()
         local state = tabs[api.nvim_get_current_tabpage()]
         if is_open(state) then
           api.nvim_win_close(state.win, false)
         end
-        open(vim.fs.normalize(path))
+        local other_buf
+        for _, b in ipairs(api.nvim_list_bufs()) do
+          if b ~= event.buf and vim.bo[b].buflisted and api.nvim_buf_get_name(b) ~= "" then
+            other_buf = b
+            break
+          end
+        end
+        if other_buf then
+          api.nvim_win_set_buf(editor_win, other_buf)
+          pcall(api.nvim_buf_delete, event.buf, { force = true })
+          open(root)
+          return
+        end
+
+        pcall(vim.cmd.cd, vim.fn.fnameescape(root))
+        local dash_buf = api.nvim_create_buf(false, true)
+        api.nvim_win_set_buf(editor_win, dash_buf)
+        pcall(api.nvim_buf_delete, event.buf, { force = true })
+        open(root)
+        if api.nvim_win_is_valid(editor_win) and api.nvim_buf_is_valid(dash_buf) then
+          local saved_wo = {
+            number = vim.wo[editor_win].number,
+            relativenumber = vim.wo[editor_win].relativenumber,
+            cursorline = vim.wo[editor_win].cursorline,
+            signcolumn = vim.wo[editor_win].signcolumn,
+            statuscolumn = vim.wo[editor_win].statuscolumn,
+            winhighlight = vim.wo[editor_win].winhighlight,
+            foldmethod = vim.wo[editor_win].foldmethod,
+            sidescrolloff = vim.wo[editor_win].sidescrolloff,
+          }
+          Snacks.dashboard.open({ buf = dash_buf, win = editor_win })
+          api.nvim_create_autocmd("BufWinLeave", {
+            buffer = dash_buf,
+            once = true,
+            callback = function()
+              vim.schedule(function()
+                if not api.nvim_win_is_valid(editor_win) then
+                  return
+                end
+                local cur = api.nvim_win_get_buf(editor_win)
+                if vim.bo[cur].filetype == "snacks_dashboard" then
+                  return
+                end
+                for k, v in pairs(saved_wo) do
+                  pcall(api.nvim_set_option_value, k, v, { scope = "local", win = editor_win })
+                end
+              end)
+            end,
+          })
+        end
       end)
     end,
   })
