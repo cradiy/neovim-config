@@ -221,9 +221,22 @@ function M.setup()
     callback = function() vim.cmd.redrawstatus() end,
   })
   -- Keep Leader mappings global so which-key's buffer-local Space trigger takes precedence.
-  vim.keymap.set("n", "<leader>gp", signs.preview_hunk, { desc = "Preview Git change" })
-  vim.keymap.set("n", "<leader>gb", signs.toggle_current_line_blame, { desc = "Toggle line blame" })
-  vim.keymap.set("n", "<leader>gs", open_changes, { desc = "Git changes in project" })
+  local map = vim.keymap.set
+  map("n", "<leader>gp", signs.preview_hunk, { desc = "Preview Git change" })
+  map("n", "<leader>gb", signs.toggle_current_line_blame, { desc = "Toggle line blame" })
+  map("n", "<leader>gs", open_changes, { desc = "Git changes in project" })
+  map("n", "<leader>gl", function() Snacks.picker.git_log({ cwd = project.root() }) end, { desc = "Git log" })
+  map("n", "<leader>gf", function() Snacks.picker.git_log_file() end, { desc = "Git file history" })
+  map("n", "<leader>gB", function() Snacks.picker.git_branches({ cwd = project.root() }) end, { desc = "Git branches" })
+  map("n", "<leader>gS", function() Snacks.picker.git_stash({ cwd = project.root() }) end, { desc = "Git stash" })
+  map("n", "<leader>ghs", signs.stage_hunk, { desc = "Stage hunk" })
+  map("v", "<leader>ghs", function() signs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, { desc = "Stage selected hunk" })
+  map("n", "<leader>ghr", signs.reset_hunk, { desc = "Reset hunk" })
+  map("v", "<leader>ghr", function() signs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, { desc = "Reset selected hunk" })
+  map("n", "<leader>ghS", signs.stage_buffer, { desc = "Stage buffer" })
+  map("n", "<leader>ghu", signs.undo_stage_hunk, { desc = "Undo stage hunk" })
+  map("n", "<leader>ghR", signs.reset_buffer, { desc = "Reset buffer" })
+  map("n", "<leader>ghd", signs.diffthis, { desc = "Diff buffer against index" })
   require("editor.git_status").setup()
 end
 

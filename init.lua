@@ -20,6 +20,13 @@ vim.o.tabstop = 2
 vim.o.softtabstop = 2
 vim.o.shiftwidth = 2
 vim.o.expandtab = true
+vim.o.undofile = true
+vim.o.autoread = true
+vim.o.confirm = true
+vim.o.updatetime = 250
+vim.o.timeoutlen = 300
+vim.o.smoothscroll = true
+vim.o.breakindent = true
 vim.o.scrolloff = 6
 vim.o.sidescrolloff = 8
 vim.o.pumheight = 12
@@ -56,6 +63,7 @@ require("mini.icons").setup()
 require("editor.theme").setup()
 require("editor.project").setup()
 require("editor.ui").setup()
+require("editor.session").setup()
 require("editor.treesitter").setup()
 require("editor.prose").setup()
 require("editor.editing").setup()

@@ -484,6 +484,9 @@ function M.setup()
   end
   local find_files, grep = search("files"), search("grep")
   snacks.setup({
+    bigfile = { enabled = true },
+    quickfile = { enabled = true },
+    scratch = { enabled = true },
     image = images.config,
     input = {
       enabled = true,
@@ -584,6 +587,7 @@ function M.setup()
           { icon = " ", key = "f", desc = "Find Files", action = find_files },
           { icon = " ", key = "g", desc = "Search Text", action = grep },
           { icon = "󰙅 ", key = "e", desc = "File Tree", action = function() require("editor.tree").toggle() end },
+          { icon = " ", key = "l", desc = "Restore Session", action = function() require("editor.session").restore() end },
           { icon = " ", key = "r", desc = "Recent Files", action = function() snacks.picker.recent() end },
           { icon = " ", key = "s", desc = "Git Changes", action = function() require("editor.git").open_changes() end },
           { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
@@ -637,8 +641,11 @@ function M.setup()
   local map = vim.keymap.set
   map("n", "<leader>ff", find_files, { desc = "Find files" })
   map("n", "<leader>fr", function() snacks.picker.recent() end, { desc = "Recent files" })
+  map("n", "<leader>fp", function() snacks.picker.projects() end, { desc = "Switch project" })
   map("n", "<leader>/", grep, { desc = "Search project text" })
   map("n", "<leader>,", function() snacks.picker.buffers() end, { desc = "Switch buffer" })
+  map("n", "<leader>.", function() snacks.scratch() end, { desc = "Toggle scratch buffer" })
+  map("n", "<leader>S", function() snacks.scratch.select() end, { desc = "Select scratch buffer" })
   map({ "n", "x" }, "<leader>sw", function() snacks.picker.grep_word({ cwd = project.root() }) end, { desc = "Search word or selection" })
   map("n", "<leader>sR", function() snacks.picker.resume() end, { desc = "Resume last search" })
   map("n", "<leader>su", function() snacks.picker.undo() end, { desc = "Undo history" })
@@ -666,7 +673,9 @@ function M.setup()
     { "b", "Buffers" },
     { "f", "Files" },
     { "g", "Git" },
+    { "gh", "Hunks" },
     { "m", "Markdown" },
+    { "q", "Session" },
     { "s", "Search" },
     { "u", "UI" },
   }) do

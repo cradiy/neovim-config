@@ -509,6 +509,115 @@ local function copy_path(state, absolute)
   vim.notify("Copied " .. vim.fn.strtrans(value), vim.log.levels.INFO)
 end
 
+local function target_directory(state)
+  local node = selected(state)
+  if not node then
+    return state.root.path
+  end
+  return node.directory and node.path or node.parent or state.root.path
+end
+
+local function search_in_directory(state, source)
+  local dir = target_directory(state)
+  M.focus_editor()
+  Snacks.picker[source]({ cwd = dir, hidden = true, exclude = project.excluded })
+end
+
+local function set_root(state, new_root, focus_path)
+  if not new_root or new_root == "" or new_root == state.root.path then
+    return
+  end
+  state.root = root_node(new_root)
+  state.expanded = { [new_root] = true }
+  state.children = {}
+  state.current = nil
+  vim.b[state.buf].editor_project_root = new_root
+  render(state, focus_path or new_root)
+  git_status.refresh(state.buf)
+end
+
+local function show_help()
+  local sections = {
+    {
+      title = "Navigation & Open",
+      rows = {
+        { "<CR> / l", "Open file or toggle folder" },
+        { "h", "Collapse folder or select parent" },
+        { "s / S", "Open in horizontal / vertical split" },
+        { "o", "Open with system default app" },
+        { "p", "Preview selected image" },
+        { ". / -", "Set folder as root / go to parent root" },
+      },
+    },
+    {
+      title = "File Operations",
+      rows = {
+        { "a", "Create file or folder (end with /)" },
+        { "r", "Rename file or folder" },
+        { "d", "Move file or folder to Trash" },
+        { "m / c", "Mark for Move / Copy" },
+        { "v / Esc", "Apply / cancel marked operation" },
+        { "y / Y", "Copy relative / absolute path" },
+      },
+    },
+    {
+      title = "Search & View",
+      rows = {
+        { "gf / g/", "Find files / grep in selected folder" },
+        { "H / I", "Toggle hidden / Git-ignored entries" },
+        { "R / q", "Refresh tree / close tree" },
+      },
+    },
+  }
+
+  local lines, spans = {}, {}
+  for idx, section in ipairs(sections) do
+    if idx > 1 then
+      lines[#lines + 1] = ""
+    end
+    local header = "  " .. section.title
+    lines[#lines + 1] = header
+    spans[#spans + 1] = { #lines - 1, 2, #header, "EditorSidebarRoot" }
+    for _, item in ipairs(section.rows) do
+      local key_pad = item[1] .. string.rep(" ", math.max(1, 12 - vim.fn.strdisplaywidth(item[1])))
+      local line = "    " .. key_pad .. item[2]
+      lines[#lines + 1] = line
+      spans[#spans + 1] = { #lines - 1, 4, 4 + #item[1], "SnacksDashboardKey" }
+      spans[#spans + 1] = { #lines - 1, 4 + #key_pad, #line, "NormalFloat" }
+    end
+  end
+
+  local help_ns = api.nvim_create_namespace("EditorTreeHelp")
+  local win = Snacks.win({
+    position = "float",
+    width = 56,
+    height = #lines + 2,
+    border = "rounded",
+    title = " 󰙅 File Tree Shortcuts ",
+    title_pos = "center",
+    footer = " q / Esc / ?  Close ",
+    footer_pos = "center",
+    enter = true,
+    minimal = true,
+    bo = { filetype = "editor_tree_help", modifiable = true, bufhidden = "wipe" },
+    wo = {
+      winblend = 0,
+      cursorline = false,
+      winhighlight = "NormalFloat:NormalFloat,FloatBorder:EditorConfirmBorder,FloatTitle:FloatTitle,FloatFooter:EditorConfirmTitle",
+    },
+    keys = {
+      q = "close",
+      ["<Esc>"] = "close",
+      ["?"] = "close",
+    },
+  })
+  api.nvim_buf_set_lines(win.buf, 0, -1, false, lines)
+  vim.bo[win.buf].modifiable = false
+  for _, span in ipairs(spans) do
+    vim.hl.range(win.buf, help_ns, span[4], { span[1], span[2] }, { span[1], span[3] })
+  end
+end
+
 local function create_entry(state)
   local node = selected(state)
   local parent = node.directory and node.path or node.parent
@@ -852,6 +961,16 @@ local function open(root)
     vim.cmd.redrawstatus()
   end, "Toggle Git-ignored files")
   map("R", function() refresh(state) end, "Refresh tree")
+  map("gf", function() search_in_directory(state, "files") end, "Find files in selected folder")
+  map("g/", function() search_in_directory(state, "grep") end, "Search text in selected folder")
+  map(".", function() set_root(state, target_directory(state)) end, "Set selected folder as tree root")
+  map("-", function()
+    local parent = vim.fs.dirname(state.root.path)
+    if parent and parent ~= state.root.path then
+      set_root(state, parent, state.root.path)
+    end
+  end, "Go up to parent directory")
+  map("?", show_help, "Show file tree shortcuts")
   map("q", toggle, "Close tree")
   api.nvim_create_autocmd("CursorMoved", {
     buffer = state.buf,

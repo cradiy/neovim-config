@@ -27,6 +27,17 @@ local close_with_q_filetypes = {
 function M.setup()
   local map = vim.keymap.set
 
+  -- Move naturally across wrapped screen lines unless a count is given.
+  map({ "n", "x" }, "j", "v:count == 0 ? 'gj' : 'j'", { expr = true, silent = true, desc = "Move down" })
+  map({ "n", "x" }, "k", "v:count == 0 ? 'gk' : 'k'", { expr = true, silent = true, desc = "Move up" })
+
+  -- Keep search results centered and unfold if needed.
+  map("n", "n", "nzzzv", { silent = true, desc = "Next search result" })
+  map("n", "N", "Nzzzv", { silent = true, desc = "Previous search result" })
+
+  -- Quick save from any editing mode.
+  map({ "i", "x", "n", "s" }, "<C-s>", "<Cmd>w<CR><Esc>", { silent = true, desc = "Save file" })
+
   -- Keep visual selection when indenting repeatedly.
   map("v", "<", "<gv", { desc = "Indent left and keep selection" })
   map("v", ">", ">gv", { desc = "Indent right and keep selection" })
@@ -71,6 +82,56 @@ function M.setup()
     end,
   })
 
+  -- Restore last cursor position when reopening a file.
+  vim.api.nvim_create_autocmd("BufReadPost", {
+    group = group,
+    callback = function(event)
+      local exclude = { gitcommit = true, gitrebase = true, commit = true }
+      local buf = event.buf
+      if vim.bo[buf].buftype ~= "" or exclude[vim.bo[buf].filetype] or vim.b[buf].editor_last_loc then
+        return
+      end
+      vim.b[buf].editor_last_loc = true
+      local mark = vim.api.nvim_buf_get_mark(buf, '"')
+      local line_count = vim.api.nvim_buf_line_count(buf)
+      if mark[1] > 0 and mark[1] <= line_count then
+        pcall(vim.api.nvim_win_set_cursor, 0, mark)
+      end
+    end,
+  })
+
+  -- Reload buffers automatically when files change outside Neovim.
+  vim.api.nvim_create_autocmd({ "FocusGained", "TermClose", "TermLeave", "BufEnter" }, {
+    group = group,
+    callback = function()
+      if vim.fn.getcmdwintype() == "" then
+        pcall(vim.cmd, "checktime")
+      end
+    end,
+  })
+
+  -- Automatically create missing parent directories before saving a file.
+  vim.api.nvim_create_autocmd("BufWritePre", {
+    group = group,
+    callback = function(event)
+      if event.match:match("^%w%w+:[\\/][\\/]") then
+        return
+      end
+      local file = vim.uv.fs_realpath(event.match) or event.match
+      vim.fn.mkdir(vim.fn.fnamemodify(file, ":p:h"), "p")
+    end,
+  })
+
+  -- Keep splits balanced when the terminal window is resized.
+  vim.api.nvim_create_autocmd("VimResized", {
+    group = group,
+    callback = function()
+      local current_tab = vim.fn.tabpagenr()
+      vim.cmd("tabdo wincmd =")
+      vim.cmd("tabnext " .. current_tab)
+    end,
+  })
+
   local flash = require("flash")
   flash.setup({})
   map({ "n", "x", "o" }, "s", function() flash.jump() end, { desc = "Flash jump" })
@@ -88,7 +149,30 @@ function M.setup()
     },
   })
   require("ts-comments").setup({})
-  require("mini.move").setup({})
+  require("mini.move").setup({
+    mappings = {
+      left = "<M-h>",
+      right = "<M-l>",
+      down = "<M-j>",
+      up = "<M-k>",
+      line_left = "<M-h>",
+      line_right = "<M-l>",
+      line_down = "<M-j>",
+      line_up = "<M-k>",
+    },
+  })
+  map("i", "<M-j>", function()
+    local line = vim.api.nvim_win_get_cursor(0)[1]
+    if line < vim.api.nvim_buf_line_count(0) then
+      require("mini.move").move_line("down")
+    end
+  end, { desc = "Move line down" })
+  map("i", "<M-k>", function()
+    local line = vim.api.nvim_win_get_cursor(0)[1]
+    if line > 1 then
+      require("mini.move").move_line("up")
+    end
+  end, { desc = "Move line up" })
 
   local grug = require("grug-far")
   grug.setup({ headerMaxWidth = 80 })
