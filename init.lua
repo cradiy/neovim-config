@@ -68,6 +68,8 @@ local plugins = {
   { name = "mason-lspconfig.nvim", src = "https://github.com/mason-org/mason-lspconfig.nvim", version = "40276c4df7e6bdce6801d6c035c6227f9115a855" },
   { name = "conform.nvim", src = "https://github.com/stevearc/conform.nvim", version = "016802de402556da54c36bd7359b441266b01cdd" },
   { name = "trouble.nvim", src = "https://github.com/folke/trouble.nvim", version = "bd67efe408d4816e25e8491cc5ad4088e708a69a" },
+  { name = "tiny-inline-diagnostic.nvim", src = "https://github.com/rachartier/tiny-inline-diagnostic.nvim", version = "6e8ced487784ddc1e2dabf58a379b3d84b333b16" },
+  { name = "satellite.nvim", src = "https://github.com/lewis6991/satellite.nvim", version = "fc48d8b7644a9636922690287568ef998eacad93" },
   { name = "crates.nvim", src = "https://github.com/Saecki/crates.nvim", version = "694357861ec9ebf12475ddcdd04ea45a0923c32d" },
   { name = "rustaceanvim", src = "https://github.com/mrcjkb/rustaceanvim", version = "9cb125de42c0256ed1bc1f9ded8d8f0381317a17" },
 }

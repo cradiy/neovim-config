@@ -59,6 +59,28 @@ local function toggle_markdown_hybrid()
   vim.notify("Markdown hybrid mode: " .. (hybrid and "ON" or "OFF"), vim.log.levels.INFO, { title = "Markview" })
 end
 
+local function apply_markview_theme()
+  local c = require("editor.theme").palette()
+  if not c or not c.base then
+    return
+  end
+  local blend = require("tokyonight.util").blend
+  local tones = { c.blue, c.cyan, c.magenta, c.green, c.orange, c.yellow }
+  for idx, tone in ipairs(tones) do
+    local bg = blend(tone, 0.14, c.base)
+    vim.api.nvim_set_hl(0, "MarkviewPalette" .. idx, { fg = tone, bg = bg, bold = true })
+    vim.api.nvim_set_hl(0, "MarkviewPalette" .. idx .. "Fg", { fg = tone, bold = true })
+    vim.api.nvim_set_hl(0, "MarkviewPalette" .. idx .. "Bg", { bg = bg })
+    vim.api.nvim_set_hl(0, "MarkviewPalette" .. idx .. "Sign", { fg = tone })
+  end
+  vim.api.nvim_set_hl(0, "MarkviewCode", { bg = c.mantle })
+  vim.api.nvim_set_hl(0, "MarkviewCodeInfo", { fg = c.overlay1, bg = c.mantle, italic = true })
+  vim.api.nvim_set_hl(0, "MarkviewInlineCode", { fg = c.cyan, bg = c.surface0 })
+  vim.api.nvim_set_hl(0, "MarkviewTableHeader", { fg = c.blue, bold = true })
+  vim.api.nvim_set_hl(0, "MarkviewTableBorder", { fg = c.surface2 })
+  vim.api.nvim_set_hl(0, "MarkviewBlockQuoteDefault", { fg = c.overlay1, italic = true })
+end
+
 function M.setup()
   local todo = require("todo-comments")
   todo.setup({
@@ -96,6 +118,13 @@ function M.setup()
         enable = false,
       },
     },
+  })
+  apply_markview_theme()
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = vim.api.nvim_create_augroup("EditorMarkviewTheme", { clear = true }),
+    callback = function()
+      vim.schedule(apply_markview_theme)
+    end,
   })
 
   map("n", "<leader>mp", toggle_markdown_render, { desc = "Toggle Markdown render" })

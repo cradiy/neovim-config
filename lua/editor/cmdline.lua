@@ -55,6 +55,17 @@ function M.setup()
         position = { row = 2, col = 2 },
         size = { max_height = 14, max_width = 88 },
       },
+      mini = {
+        position = { row = -2, col = "100%" },
+        border = { style = "rounded", padding = { 0, 1 } },
+        win_options = {
+          winblend = 0,
+          winhighlight = {
+            Normal = "NoiceMini",
+            FloatBorder = "NoiceMiniBorder",
+          },
+        },
+      },
       cmdline_popup = {
         position = { row = 2, col = "50%" },
         size = { width = "54%", height = "auto" },

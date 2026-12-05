@@ -198,11 +198,7 @@ local function setup_diagnostics()
     underline = true,
     update_in_insert = false,
     severity_sort = true,
-    virtual_text = {
-      spacing = 3,
-      source = "if_many",
-      prefix = "●",
-    },
+    virtual_text = false,
     float = {
       border = "rounded",
       source = true,
@@ -215,6 +211,50 @@ local function setup_diagnostics()
         [vim.diagnostic.severity.HINT] = "󰌵 ",
       },
     },
+  })
+
+  local tiny = require("tiny-inline-diagnostic")
+  tiny.setup({
+    preset = "modern",
+    transparent_bg = false,
+    hi = {
+      background = "Normal",
+      mixing_color = "Normal",
+    },
+    options = {
+      overwrite_events = { "LspAttach", "DiagnosticChanged" },
+      show_source = { enabled = true, if_many = true },
+      show_code = false,
+      show_related = { enabled = false },
+      add_messages = {
+        messages = true,
+        display_count = false,
+        use_max_severity = true,
+        show_multiple_glyphs = false,
+      },
+      set_arrow_to_diag_color = true,
+      multilines = { enabled = true, always_show = false, trim_whitespaces = true },
+      show_all_diags_on_cursorline = false,
+      break_line = { enabled = true, after = 56 },
+      throttle = 20,
+    },
+  })
+
+  vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
+    group = vim.api.nvim_create_augroup("EditorInlineDiagnosticRefresh", { clear = true }),
+    callback = function(args)
+      if vim.bo[args.buf].buftype ~= "" then
+        return
+      end
+      vim.schedule(function()
+        if not vim.api.nvim_buf_is_valid(args.buf) or vim.api.nvim_get_current_buf() ~= args.buf then
+          return
+        end
+        if #vim.diagnostic.get(args.buf) > 0 and tiny.config then
+          pcall(require("tiny-inline-diagnostic.renderer").safe_render, tiny.config, args.buf)
+        end
+      end)
+    end,
   })
 end
 

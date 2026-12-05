@@ -815,6 +815,40 @@ function M.setup()
     win = { border = "rounded", padding = { 0, 1 }, wo = { winblend = 0 } },
     spec = key_specs,
   })
+
+  require("satellite").setup({
+    current_only = false,
+    winblend = 25,
+    zindex = 40,
+    excluded_filetypes = {
+      "editor_tree",
+      "editor_tree_help",
+      "snacks_dashboard",
+      "snacks_notif",
+      "snacks_notif_history",
+      "snacks_input",
+      "snacks_win",
+      "snacks_picker_list",
+      "snacks_picker_input",
+      "snacks_picker_preview",
+      "Trouble",
+      "trouble",
+      "noice",
+      "which_key",
+      "yazi",
+      "grug-far",
+      "mason",
+      "image",
+    },
+    handlers = {
+      cursor = { enable = true },
+      search = { enable = true },
+      diagnostic = { enable = true, signs = { "-", "=", "≡" } },
+      gitsigns = { enable = true, signs = { add = "│", change = "│", delete = "-" } },
+      marks = { enable = false },
+      quickfix = { enable = true },
+    },
+  })
 end
 
 return M
