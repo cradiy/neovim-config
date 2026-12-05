@@ -63,8 +63,45 @@ function M.setup()
       },
       menu = {
         border = "rounded",
+        scrollbar = true,
+        min_width = 24,
+        max_height = 12,
         draw = {
+          gap = 1,
+          padding = { 1, 1 },
           treesitter = { "lsp" },
+          columns = {
+            { "kind_icon" },
+            { "label", "label_description", gap = 1 },
+            { "kind" },
+          },
+          components = {
+            kind_icon = {
+              ellipsis = false,
+              text = function(ctx)
+                return ctx.kind_icon .. ctx.icon_gap
+              end,
+              highlight = function(ctx)
+                return "BlinkCmpKind" .. ctx.kind
+              end,
+            },
+            label = {
+              width = { fill = true, max = 42 },
+            },
+            label_description = {
+              width = { max = 24 },
+              highlight = "BlinkCmpLabelDescription",
+            },
+            kind = {
+              ellipsis = false,
+              text = function(ctx)
+                return ctx.kind
+              end,
+              highlight = function(ctx)
+                return "BlinkCmpKind" .. ctx.kind
+              end,
+            },
+          },
         },
       },
       documentation = {
@@ -72,6 +109,9 @@ function M.setup()
         auto_show_delay_ms = 200,
         window = {
           border = "rounded",
+          scrollbar = true,
+          max_width = 64,
+          max_height = 20,
         },
       },
       trigger = {
