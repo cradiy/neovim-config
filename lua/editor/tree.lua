@@ -2,6 +2,7 @@ local M = {}
 local api = vim.api
 local uv = vim.uv
 local project = require("editor.project")
+local git_status = require("editor.git_status")
 local namespace = api.nvim_create_namespace("EditorFileTree")
 local tabs = {}
 
@@ -53,10 +54,28 @@ local function selected(state)
   return state.rows[api.nvim_win_get_cursor(state.win)[1]]
 end
 
+local function fit_name(name, width)
+  if vim.fn.strdisplaywidth(name) <= width then
+    return name
+  end
+  local first, last = 0, vim.fn.strchars(name, true)
+  while last - first > 1 do
+    local mid = math.floor((first + last) / 2)
+    if vim.fn.strdisplaywidth(vim.fn.strcharpart(name, 0, mid, true)) < width then
+      first = mid
+    else
+      last = mid
+    end
+  end
+  return vim.fn.strcharpart(name, 0, first, true) .. "…"
+end
+
 local function render(state, target)
   local previous = selected(state)
   target = target or (previous and previous.path)
-  local lines, rows, highlights = {}, {}, {}
+  local lines, rows, highlights, badges = {}, {}, {}, {}
+  local repo = git_status.for_path(state.root.path)
+  local width = api.nvim_win_get_width(state.win)
   local target_row = 1
 
   local function add(node, depth)
@@ -67,7 +86,17 @@ local function render(state, target)
     local icon, icon_highlight = MiniIcons.get(node.directory and "directory" or "file", node.name)
     local prefix = indent .. arrow
     local label = prefix .. icon .. " "
-    lines[row] = label .. vim.fn.strtrans(node.name)
+    local name = vim.fn.strtrans(node.name)
+    if repo then
+      local file = repo.files[node.path]
+      local directory = node.directory and repo.directories[node.path]
+      local mark = file or directory
+      if mark then
+        badges[row] = { file and mark.symbol or "·", mark.group }
+        name = fit_name(name, math.max(1, width - vim.fn.strdisplaywidth(label) - 3))
+      end
+    end
+    lines[row] = label .. name
     rows[row] = node
     highlights[row] = {
       { #indent, #prefix, "EditorSidebarMuted" },
@@ -97,6 +126,13 @@ local function render(state, target)
     for _, segment in ipairs(segments) do
       vim.hl.range(state.buf, namespace, segment[3], { row - 1, segment[1] }, { row - 1, segment[2] })
     end
+  end
+  for row, badge in pairs(badges) do
+    api.nvim_buf_set_extmark(state.buf, namespace, row - 1, 0, {
+      virt_text = { { " " .. badge[1] .. " ", badge[2] } },
+      virt_text_pos = "right_align",
+      hl_mode = "combine",
+    })
   end
   api.nvim_win_set_cursor(state.win, { target_row, 0 })
 end
@@ -244,6 +280,27 @@ end
 function M.setup()
   vim.keymap.set("n", "<leader>e", toggle, { desc = "Toggle file tree" })
   local group = api.nvim_create_augroup("EditorFileTree", { clear = true })
+  api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "EditorGitStatusUpdated",
+    callback = function(event)
+      for _, state in pairs(tabs) do
+        if is_open(state) and vim.fs.relpath(event.data.root, state.root.path) then
+          state.children = {}
+          render(state)
+        end
+      end
+    end,
+  })
+  api.nvim_create_autocmd("WinResized", {
+    group = group,
+    callback = function()
+      local state = tabs[api.nvim_get_current_tabpage()]
+      if is_open(state) and vim.tbl_contains(vim.v.event.windows or {}, state.win) then
+        render(state)
+      end
+    end,
+  })
   api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
     group = group,
     callback = function()

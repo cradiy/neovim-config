@@ -2,12 +2,13 @@ local M = {}
 
 M.excluded = { ".git", "node_modules", "target", "dist", "build" }
 
-function M.root()
-  if vim.b.editor_project_root then
-    return vim.b.editor_project_root
+function M.root(buf)
+  buf = buf or 0
+  if vim.b[buf].editor_project_root then
+    return vim.b[buf].editor_project_root
   end
-  if vim.bo.buftype == "" then
-    local file = vim.api.nvim_buf_get_name(0)
+  if vim.bo[buf].buftype == "" then
+    local file = vim.api.nvim_buf_get_name(buf)
     if file ~= "" then
       return vim.fs.root(file, ".git") or vim.fs.dirname(file)
     end

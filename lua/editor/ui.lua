@@ -1,22 +1,84 @@
 local M = {}
 local project = require("editor.project")
+local theme = require("editor.theme")
+local git_status = require("editor.git_status")
 
 local modes = {
-  n = { "NORMAL", "EditorMode" },
-  i = { "INSERT", "EditorModeInsert" },
-  v = { "VISUAL", "EditorModeVisual" },
-  V = { "V-LINE", "EditorModeVisual" },
-  ["\22"] = { "V-BLOCK", "EditorModeVisual" },
-  s = { "SELECT", "EditorModeVisual" },
-  S = { "SELECT", "EditorModeVisual" },
-  ["\19"] = { "SELECT", "EditorModeVisual" },
-  R = { "REPLACE", "EditorModeInsert" },
-  c = { "COMMAND", "EditorMode" },
-  t = { "TERMINAL", "EditorMode" },
+  n = { "NORMAL", "Normal" },
+  i = { "INSERT", "Insert" },
+  v = { "VISUAL", "Visual" },
+  V = { "V-LINE", "Visual" },
+  ["\22"] = { "V-BLOCK", "Visual" },
+  s = { "SELECT", "Visual" },
+  S = { "SELECT", "Visual" },
+  ["\19"] = { "SELECT", "Visual" },
+  R = { "REPLACE", "Replace" },
+  c = { "COMMAND", "Command" },
+  t = { "TERMINAL", "Terminal" },
 }
 
+local function current_mode()
+  return modes[vim.fn.mode()] or modes.n
+end
+
+local function status_text(text)
+  return (vim.fn.strtrans(text):gsub("%%", "%%%%"))
+end
+
+local function status_file(buf)
+  if vim.bo[buf].buftype == "terminal" then
+    return "%#EditorStatusFile#  %<%t"
+  end
+
+  local path = vim.api.nvim_buf_get_name(buf)
+  if path == "" then
+    return "%#EditorStatusFile#  [No Name]"
+  end
+
+  local name = vim.fs.basename(path)
+  local icon = MiniIcons.get("file", name)
+  local directory = vim.fn.fnamemodify(path, ":~:.:h")
+  local prefix = ""
+  if directory ~= "." and vim.o.columns >= 56 then
+    local width = math.min(30, math.floor(vim.o.columns / 4))
+    prefix = ("%%.%d(%s%%)"):format(width, status_text(directory:gsub("/$", "") .. "/"))
+  end
+  return "%#EditorStatusPath# " .. icon .. " %<" .. prefix .. "%#EditorStatusFile#" .. status_text(name)
+end
+
+local git_counts = {
+  { "staged", "Staged", "+" },
+  { "worktree", "Worktree", "~" },
+  { "untracked", "Untracked", "?" },
+  { "conflicts", "Conflict", "!" },
+}
+
+local function status_git(buf)
+  if vim.o.columns < 56 then
+    return ""
+  end
+  local repo = git_status.for_buffer(buf)
+  local branch = repo and repo.branch or vim.b[buf].gitsigns_head
+  if not branch or branch == "" then
+    return ""
+  end
+
+  local width = math.min(24, math.floor(vim.o.columns / 4))
+  local parts = { ("%%#EditorBranch#  %%.%d(%s%%)"):format(width, status_text(branch)) }
+  if repo and vim.o.columns >= 76 then
+    for _, count in ipairs(git_counts) do
+      local value = repo.counts[count[1]]
+      if value > 0 then
+        parts[#parts + 1] = ("%%#EditorGitStatus%s# %s%d"):format(count[2], count[3], value)
+      end
+    end
+  end
+  parts[#parts + 1] = "%#EditorStatusPath# │"
+  return table.concat(parts)
+end
+
 function M.statusline()
-  local win = tonumber(vim.g.statusline_winid) or 0
+  local win = tonumber(vim.g.statusline_winid) or vim.api.nvim_get_current_win()
   local buf = vim.api.nvim_win_get_buf(win)
   local filetype = vim.bo[buf].filetype
   if filetype == "snacks_dashboard" or filetype:match("^snacks_picker_") then
@@ -26,16 +88,14 @@ function M.statusline()
     return "%#StatusLine#  Files%=%#EditorPosition# Enter Open   R Refresh "
   end
 
-  local mode = modes[vim.fn.mode()] or modes.n
-  local file = vim.bo[buf].buftype == "terminal" and "%t" or "%f"
-  local branch = vim.b[buf].gitsigns_head
-  local git = ""
-  if branch and branch ~= "" then
-    local width = math.min(24, math.floor(vim.o.columns / 3))
-    git = ("%%#EditorBranch#  %%.%d(%s%%)  "):format(width, branch:gsub("%%", "%%%%"))
-  end
-  return ("%%#%s# %s %%#StatusLine#  %%<%s %%m%%r%%=%s%%#EditorPosition# %%l:%%c ")
-    :format(mode[2], mode[1], file, git)
+  local mode = current_mode()
+  local style = mode[2]
+  local badge = ("%%#EditorMode%s# %s %%#EditorModeEdge%s#"):format(style, mode[1], style)
+  local file = status_file(buf)
+  local modified = vim.bo[buf].modified and "%#EditorStatusModified# ●" or ""
+  local left = badge .. file .. modified .. "%#EditorStatusPath#%( %r%) %#EditorStatusEdge#%#StatusLine#"
+  local right = "%#EditorStatusEdge#" .. status_git(buf) .. "%#EditorRuler" .. style .. "# %l:%c "
+  return left .. "%=" .. right
 end
 
 function M.setup()
@@ -45,6 +105,19 @@ function M.setup()
   vim.o.statusline = "%!v:lua.require'editor.ui'.statusline()"
   vim.opt.fillchars:append({ eob = " " })
 
+  local style = current_mode()[2]
+  theme.set_mode(style)
+  local chrome = vim.api.nvim_create_augroup("EditorDecorations", { clear = true })
+  vim.api.nvim_create_autocmd({ "ModeChanged", "ColorScheme" }, {
+    group = chrome,
+    callback = function(event)
+      local next_style = current_mode()[2]
+      if next_style ~= style or event.event == "ColorScheme" then
+        style = next_style
+        theme.set_mode(style)
+      end
+    end,
+  })
   local snacks = require("snacks")
   local function search(source)
     return function() snacks.picker[source]({ cwd = project.root() }) end
@@ -97,7 +170,7 @@ function M.setup()
     map("n", "<C-" .. direction .. ">", "<C-w>" .. direction, { desc = "Move to adjacent window" })
   end
   require("editor.tree").setup()
-  map("n", "<leader>ut", require("editor.theme").toggle_transparency, { desc = "Toggle editor transparency" })
+  map("n", "<leader>ut", theme.toggle_transparency, { desc = "Toggle editor transparency" })
 
   -- Consume Space when the menu is open so which-key does not replay it as a motion.
   local key_specs = { { "<leader><Space>", "<Nop>", hidden = true } }

@@ -1,4 +1,5 @@
 local M = {}
+local git_status = require("editor.git_status")
 
 local function close(buf)
   Snacks.bufdelete(buf)
@@ -23,7 +24,13 @@ function M.setup()
       end,
       get_element_icon = function(element)
         local name = vim.fs.basename(element.path or "")
-        return MiniIcons.get(element.directory and "directory" or "file", name)
+        local icon, highlight = MiniIcons.get(element.directory and "directory" or "file", name)
+        local repo = git_status.for_path(element.path or "")
+        local mark = repo and repo.files[element.path]
+        if mark then
+          return icon .. " " .. mark.symbol, mark.group
+        end
+        return icon, highlight
       end,
       indicator = { style = "icon", icon = "▏" },
       separator_style = { " ", " " },

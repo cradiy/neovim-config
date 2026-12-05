@@ -198,6 +198,9 @@ function M.setup()
   signs.setup({
     signs = marks,
     signs_staged = marks,
+    current_line_blame = true,
+    current_line_blame_opts = { virt_text_pos = "eol", delay = 350 },
+    current_line_blame_formatter = "  <author>, <author_time:%R> - <summary>",
     preview_config = { border = "rounded", row = 1 },
     on_attach = function(buf)
       for key, direction in pairs({ ["]c"] = "next", ["[c"] = "prev" }) do
@@ -219,7 +222,9 @@ function M.setup()
   })
   -- Keep Leader mappings global so which-key's buffer-local Space trigger takes precedence.
   vim.keymap.set("n", "<leader>gp", signs.preview_hunk, { desc = "Preview Git change" })
+  vim.keymap.set("n", "<leader>gb", signs.toggle_current_line_blame, { desc = "Toggle line blame" })
   vim.keymap.set("n", "<leader>gs", open_changes, { desc = "Git changes in project" })
+  require("editor.git_status").setup()
 end
 
 return M
