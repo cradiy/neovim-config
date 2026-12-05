@@ -656,7 +656,14 @@ function M.setup()
 
   -- Consume Space when the menu is open so which-key does not replay it as a motion.
   local key_specs = { { "<leader><Space>", "<Nop>", hidden = true } }
-  for _, group in ipairs({ { "b", "Buffers" }, { "f", "Files" }, { "g", "Git" }, { "u", "UI" } }) do
+  for _, group in ipairs({
+    { "b", "Buffers" },
+    { "f", "Files" },
+    { "g", "Git" },
+    { "m", "Markdown" },
+    { "s", "Search" },
+    { "u", "UI" },
+  }) do
     local prefix = "<leader>" .. group[1]
     key_specs[#key_specs + 1] = { prefix, group = group[2] }
     key_specs[#key_specs + 1] = { prefix .. "<Space>", "<Nop>", hidden = true }

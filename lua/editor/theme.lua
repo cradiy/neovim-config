@@ -38,7 +38,14 @@ function M.setup()
   require("catppuccin").setup({
     flavour = "mocha",
     auto_integrations = false,
-    integrations = { snacks = { enabled = true }, mini = { enabled = true }, gitsigns = true },
+    integrations = {
+      snacks = { enabled = true },
+      mini = { enabled = true },
+      gitsigns = true,
+      treesitter = true,
+      noice = true,
+      which_key = true,
+    },
     color_overrides = {
       mocha = {
         base = "#191c22",
