@@ -1,9 +1,13 @@
 local M = {}
 
+local preview_only_formats = {
+  svg = true,
+}
+
 M.config = {
   enabled = true,
   force = true, -- The terminal supports Kitty graphics even if Snacks does not recognize its name.
-  formats = { "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "tif", "tiff", "avif", "heic", "icns" },
+  formats = { "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "avif", "heic", "icns" },
   resolve = function(_, src)
     local owner, repo, branch, path = src:match("^https://github%.com/([^/]+)/([^/]+)/blob/([^/]+)/(.*)$")
     if owner and repo and branch and path then
@@ -108,6 +112,11 @@ function M.setup()
   })
 end
 
+function M.can_preview(path)
+  local ext = vim.fn.fnamemodify(path, ":e"):lower()
+  return Snacks.image.supports_file(path) or preview_only_formats[ext] == true
+end
+
 function M.preview(path)
   local preview = Snacks.win({
     position = "float",
@@ -119,7 +128,22 @@ function M.preview(path)
     keys = { ["<Esc>"] = "close" },
     wo = Snacks.image.config.wo,
   })
-  Snacks.image.buf.attach(preview.buf, { src = path })
+  if Snacks.image.supports_file(path) then
+    Snacks.image.buf.attach(preview.buf, { src = path })
+    return
+  end
+  Snacks.image.terminal.detect(function()
+    if not vim.api.nvim_buf_is_valid(preview.buf) then
+      return
+    end
+    Snacks.util.bo(preview.buf, {
+      filetype = "image",
+      modifiable = false,
+      modified = false,
+      swapfile = false,
+    })
+    Snacks.image.placement.new(preview.buf, path, { conceal = true, auto_resize = true })
+  end)
 end
 
 return M

@@ -468,11 +468,12 @@ end
 
 local function preview_image(state)
   local node = selected(state)
-  if not node or node.directory or not Snacks.image.supports_file(node.path) then
+  local image = require("editor.image")
+  if not node or node.directory or not image.can_preview(node.path) then
     vim.notify("Select an image to preview", vim.log.levels.INFO)
     return
   end
-  require("editor.image").preview(node.path)
+  image.preview(node.path)
 end
 
 local function open_system(state)
