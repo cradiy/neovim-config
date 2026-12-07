@@ -270,11 +270,281 @@ function M.setup()
     pattern = "GitSignsUpdate",
     callback = function() vim.cmd.redrawstatus() end,
   })
+local conflict_ns = vim.api.nvim_create_namespace("editor_git_conflict")
+
+local function find_conflicts(buf)
+  local line_count = vim.api.nvim_buf_line_count(buf)
+  if line_count > 10000 then
+    return {}
+  end
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local conflicts = {}
+  local i = 1
+  while i <= #lines do
+    if lines[i]:match("^<<<<<<<") then
+      local start_lnum = i
+      local base_lnum, mid_lnum, end_lnum
+      local j = i + 1
+      while j <= #lines do
+        local line = lines[j]
+        if line:match("^<<<<<<<") then
+          break
+        elseif not mid_lnum and line:match("^|||||||") then
+          base_lnum = j
+        elseif not mid_lnum and line:match("^=======$") then
+          mid_lnum = j
+        elseif mid_lnum and line:match("^>>>>>>>") then
+          end_lnum = j
+          break
+        end
+        j = j + 1
+      end
+      if mid_lnum and end_lnum then
+        conflicts[#conflicts + 1] = {
+          start = start_lnum,
+          base = base_lnum,
+          middle = mid_lnum,
+          finish = end_lnum,
+        }
+        i = end_lnum + 1
+      else
+        i = i + 1
+      end
+    else
+      i = i + 1
+    end
+  end
+  return conflicts
+end
+
+local function refresh_conflicts(buf)
+  if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].buftype ~= "" then
+    return {}
+  end
+  vim.api.nvim_buf_clear_namespace(buf, conflict_ns, 0, -1)
+  local conflicts = find_conflicts(buf)
+  for _, c in ipairs(conflicts) do
+    local ours_end = (c.base or c.middle) - 1
+    vim.api.nvim_buf_set_extmark(buf, conflict_ns, c.start - 1, 0, {
+      line_hl_group = "EditorConflictCurrentLabel",
+      virt_text = { { "  (gco ours · gct theirs · gcb both · gc0 none)", "EditorConflictHint" } },
+      virt_text_pos = "eol",
+      priority = 180,
+    })
+    for l = c.start + 1, ours_end do
+      vim.api.nvim_buf_set_extmark(buf, conflict_ns, l - 1, 0, {
+        line_hl_group = "EditorConflictCurrent",
+        priority = 150,
+      })
+    end
+    if c.base then
+      vim.api.nvim_buf_set_extmark(buf, conflict_ns, c.base - 1, 0, {
+        line_hl_group = "EditorConflictAncestorLabel",
+        priority = 180,
+      })
+      for l = c.base + 1, c.middle - 1 do
+        vim.api.nvim_buf_set_extmark(buf, conflict_ns, l - 1, 0, {
+          line_hl_group = "EditorConflictAncestor",
+          priority = 150,
+        })
+      end
+    end
+    vim.api.nvim_buf_set_extmark(buf, conflict_ns, c.middle - 1, 0, {
+      line_hl_group = "EditorConflictSeparator",
+      priority = 180,
+    })
+    for l = c.middle + 1, c.finish - 1 do
+      vim.api.nvim_buf_set_extmark(buf, conflict_ns, l - 1, 0, {
+        line_hl_group = "EditorConflictIncoming",
+        priority = 150,
+      })
+    end
+    vim.api.nvim_buf_set_extmark(buf, conflict_ns, c.finish - 1, 0, {
+      line_hl_group = "EditorConflictIncomingLabel",
+      priority = 180,
+    })
+  end
+  return conflicts
+end
+
+local function jump_conflict(direction)
+  local buf = vim.api.nvim_get_current_buf()
+  local conflicts = find_conflicts(buf)
+  if #conflicts == 0 then
+    vim.notify("No merge conflicts in buffer", vim.log.levels.INFO)
+    return
+  end
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local target
+  if direction > 0 then
+    for _, c in ipairs(conflicts) do
+      if c.start > row then
+        target = c
+        break
+      end
+    end
+    target = target or conflicts[1]
+  else
+    for idx = #conflicts, 1, -1 do
+      if conflicts[idx].start < row then
+        target = conflicts[idx]
+        break
+      end
+    end
+    target = target or conflicts[#conflicts]
+  end
+  vim.api.nvim_win_set_cursor(0, { target.start, 0 })
+  vim.cmd("normal! zz")
+end
+
+local function resolve_conflict(choice)
+  local buf = vim.api.nvim_get_current_buf()
+  if not vim.bo[buf].modifiable then
+    vim.notify("Buffer is not modifiable", vim.log.levels.WARN)
+    return
+  end
+  local conflicts = find_conflicts(buf)
+  if #conflicts == 0 then
+    vim.notify("No merge conflicts in buffer", vim.log.levels.INFO)
+    return
+  end
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  local current
+  for _, c in ipairs(conflicts) do
+    if row >= c.start and row <= c.finish then
+      current = c
+      break
+    end
+  end
+  if not current then
+    vim.notify("Move cursor inside a conflict block (]x / [x)", vim.log.levels.WARN)
+    return
+  end
+
+  local ours_end = (current.base or current.middle) - 1
+  local ours = ours_end >= current.start + 1
+    and vim.api.nvim_buf_get_lines(buf, current.start, ours_end, false)
+    or {}
+  local theirs = current.finish - 1 >= current.middle + 1
+    and vim.api.nvim_buf_get_lines(buf, current.middle, current.finish - 1, false)
+    or {}
+
+  local replacement = {}
+  if choice == "ours" then
+    replacement = ours
+  elseif choice == "theirs" then
+    replacement = theirs
+  elseif choice == "both" then
+    vim.list_extend(replacement, ours)
+    vim.list_extend(replacement, theirs)
+  end
+
+  vim.api.nvim_buf_set_lines(buf, current.start - 1, current.finish, false, replacement)
+  local remaining = refresh_conflicts(buf)
+  if #remaining == 0 then
+    vim.notify("All merge conflicts resolved", vim.log.levels.INFO)
+  else
+    vim.notify(("%d merge conflict%s remaining"):format(#remaining, #remaining == 1 and "" or "s"), vim.log.levels.INFO)
+  end
+end
+
+local function toggle_diffview()
+  local ok, lib = pcall(require, "diffview.lib")
+  if ok and lib.get_current_view() then
+    vim.cmd("DiffviewClose")
+  else
+    vim.cmd("DiffviewOpen")
+  end
+end
+
+local function setup_diffview()
+  local actions = require("diffview.actions")
+  require("diffview").setup({
+    enhanced_diff_hl = true,
+    use_icons = true,
+    show_help_hints = true,
+    icons = {
+      folder_closed = "",
+      folder_open = "",
+    },
+    signs = {
+      fold_closed = "",
+      fold_open = "",
+      done = "✓",
+    },
+    view = {
+      default = {
+        layout = "diff2_horizontal",
+        winbar_info = true,
+      },
+      merge_tool = {
+        layout = "diff3_mixed",
+        disable_diagnostics = true,
+        winbar_info = true,
+      },
+      file_history = {
+        layout = "diff2_horizontal",
+        winbar_info = true,
+      },
+    },
+    file_panel = {
+      listing_style = "tree",
+      win_config = {
+        position = "left",
+        width = math.min(34, math.max(24, math.floor(vim.o.columns * 0.26))),
+      },
+    },
+    file_history_panel = {
+      win_config = {
+        position = "bottom",
+        height = 14,
+      },
+    },
+    hooks = {
+      diff_buf_read = function(bufnr)
+        vim.opt_local.wrap = false
+        pcall(vim.lsp.inlay_hint.enable, false, { bufnr = bufnr })
+      end,
+    },
+    keymaps = {
+      view = {
+        { "n", "q", "<Cmd>DiffviewClose<CR>", { desc = "Close Diffview" } },
+        { "n", "<leader>gco", actions.conflict_choose("ours"), { desc = "Choose ours (Diffview)" } },
+        { "n", "<leader>gct", actions.conflict_choose("theirs"), { desc = "Choose theirs (Diffview)" } },
+        { "n", "<leader>gcb", actions.conflict_choose("all"), { desc = "Choose both (Diffview)" } },
+        { "n", "<leader>gc0", actions.conflict_choose("none"), { desc = "Choose none (Diffview)" } },
+      },
+      file_panel = {
+        { "n", "q", "<Cmd>DiffviewClose<CR>", { desc = "Close Diffview" } },
+      },
+      file_history_panel = {
+        { "n", "q", "<Cmd>DiffviewClose<CR>", { desc = "Close Diffview" } },
+      },
+    },
+  })
+end
+
+local function setup_conflicts()
+  local group = vim.api.nvim_create_augroup("EditorGitConflicts", { clear = true })
+  vim.api.nvim_create_autocmd({ "BufReadPost", "BufEnter", "TextChanged", "TextChangedI", "BufWritePost" }, {
+    group = group,
+    callback = function(ev)
+      if vim.bo[ev.buf].buftype == "" then
+        refresh_conflicts(ev.buf)
+      end
+    end,
+  })
+end
+
   -- Keep Leader mappings global so which-key's buffer-local Space trigger takes precedence.
   local map = vim.keymap.set
   map("n", "<leader>gp", signs.preview_hunk, { desc = "Preview Git change" })
   map("n", "<leader>gb", signs.toggle_current_line_blame, { desc = "Toggle line blame" })
   map("n", "<leader>gs", open_changes, { desc = "Git changes in project" })
+  map("n", "<leader>gd", toggle_diffview, { desc = "Toggle Diffview" })
+  map("n", "<leader>gD", "<Cmd>DiffviewClose<CR>", { desc = "Close Diffview" })
+  map("n", "<leader>gH", "<Cmd>DiffviewFileHistory %<CR>", { desc = "Diffview file history" })
+  map("n", "<leader>gL", "<Cmd>DiffviewFileHistory<CR>", { desc = "Diffview project history" })
   map("n", "<leader>gl", function() Snacks.picker.git_log({ cwd = project.root() }) end, { desc = "Git log" })
   map("n", "<leader>gf", function() Snacks.picker.git_log_file() end, { desc = "Git file history" })
   map("n", "<leader>gB", function() Snacks.picker.git_branches({ cwd = project.root() }) end, { desc = "Git branches" })
@@ -287,6 +557,18 @@ function M.setup()
   map("n", "<leader>ghu", signs.undo_stage_hunk, { desc = "Undo stage hunk" })
   map("n", "<leader>ghR", signs.reset_buffer, { desc = "Reset buffer" })
   map("n", "<leader>ghd", signs.diffthis, { desc = "Diff buffer against index" })
+  map("n", "]x", function() jump_conflict(1) end, { desc = "Next merge conflict" })
+  map("n", "[x", function() jump_conflict(-1) end, { desc = "Previous merge conflict" })
+  map("n", "<leader>gco", function() resolve_conflict("ours") end, { desc = "Conflict: choose ours" })
+  map("n", "<leader>gct", function() resolve_conflict("theirs") end, { desc = "Conflict: choose theirs" })
+  map("n", "<leader>gcb", function() resolve_conflict("both") end, { desc = "Conflict: choose both" })
+  map("n", "<leader>gc0", function() resolve_conflict("none") end, { desc = "Conflict: choose none" })
+  map("n", "<leader>gcd", "<Cmd>DiffviewOpen<CR>", { desc = "Conflict: open 3-way Diffview" })
+  M.resolve_conflict = resolve_conflict
+  M.jump_conflict = jump_conflict
+  M.refresh_conflicts = refresh_conflicts
+  setup_diffview()
+  setup_conflicts()
   require("editor.git_status").setup()
 end
 

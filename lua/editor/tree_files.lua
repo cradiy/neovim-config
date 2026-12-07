@@ -126,6 +126,29 @@ local function update_moved_buffers(source, target)
   return true, #failures > 0 and table.concat(failures, "\n") or nil
 end
 
+local function lsp_will_rename(source, target)
+  local changes = {
+    files = { { oldUri = vim.uri_from_fname(source), newUri = vim.uri_from_fname(target) } },
+  }
+  for _, client in ipairs(vim.lsp.get_clients()) do
+    if client:supports_method("workspace/willRenameFiles") then
+      local resp = client:request_sync("workspace/willRenameFiles", changes, 1000, 0)
+      if resp and resp.result ~= nil then
+        vim.lsp.util.apply_workspace_edit(resp.result, client.offset_encoding)
+      end
+    end
+  end
+  return changes
+end
+
+local function lsp_did_rename(changes)
+  for _, client in ipairs(vim.lsp.get_clients()) do
+    if client:supports_method("workspace/didRenameFiles") then
+      client:notify("workspace/didRenameFiles", changes)
+    end
+  end
+end
+
 function M.rename(source, target, callback)
   local err
   if uv.fs_lstat(target) then
@@ -151,10 +174,22 @@ function M.rename(source, target, callback)
     return update_moved_buffers(source, target)
   end
   if callback then
-    run(command, function(...) callback(finish(...)) end)
+    local ok_will, changes = pcall(lsp_will_rename, source, target)
+    run(command, function(...)
+      local ok, failure = finish(...)
+      if ok and ok_will then
+        pcall(lsp_did_rename, changes)
+      end
+      callback(ok, failure)
+    end)
     return
   end
-  return finish(run(command))
+  local ok_will, changes = pcall(lsp_will_rename, source, target)
+  local ok, failure = finish(run(command))
+  if ok and ok_will then
+    pcall(lsp_did_rename, changes)
+  end
+  return ok, failure
 end
 
 local function copy_entry(source, target, callback)

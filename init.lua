@@ -43,6 +43,7 @@ local plugins = {
   "https://github.com/folke/noice.nvim",
   "https://github.com/akinsho/bufferline.nvim",
   "https://github.com/lewis6991/gitsigns.nvim",
+  "https://github.com/sindrets/diffview.nvim",
   "https://github.com/folke/which-key.nvim",
   "https://github.com/nvim-lua/plenary.nvim",
   "https://github.com/mikavilpas/yazi.nvim",
@@ -88,7 +89,9 @@ vim.api.nvim_create_autocmd("PackChanged", {
 
 vim.pack.add(plugins, { confirm = false })
 
-require("mini.icons").setup()
+local mini_icons = require("mini.icons")
+mini_icons.setup()
+mini_icons.mock_nvim_web_devicons()
 require("editor.theme").setup()
 require("editor.project").setup()
 require("editor.ui").setup()

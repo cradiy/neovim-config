@@ -348,8 +348,18 @@ local function is_normal_editor_win(win)
   if vim.bo[buf].buftype ~= "" then
     return false
   end
+  if vim.wo[win].diff then
+    local ok, lib = pcall(require, "diffview.lib")
+    if ok and lib.get_current_view() then
+      return false
+    end
+  end
   local ft = vim.bo[buf].filetype
-  return ft ~= "editor_tree" and ft ~= "snacks_dashboard" and not ft:match("^snacks_picker_")
+  return ft ~= "editor_tree"
+    and ft ~= "snacks_dashboard"
+    and ft ~= "DiffviewFiles"
+    and ft ~= "DiffviewFileHistory"
+    and not ft:match("^snacks_picker_")
 end
 
 local function normal_editor_windows()
@@ -773,9 +783,11 @@ function M.setup()
     { "c", "Code", " ", "orange" },
     { "f", "Files", "󰈞 ", "blue" },
     { "g", "Git", " ", "green" },
+    { "gc", "Conflicts", " ", "red" },
     { "gh", "Hunks", " ", "yellow" },
     { "m", "Markdown", " ", "purple" },
     { "q", "Session", " ", "cyan" },
+    { "r", "Rust", " ", "orange" },
     { "s", "Search", " ", "blue" },
     { "u", "UI", "󰙵 ", "orange" },
     { "x", "Diagnostics", " ", "red" },
@@ -806,6 +818,10 @@ function M.setup()
         { pattern = "project", icon = "󱉭 ", color = "blue" },
         { pattern = "plugin", icon = "󰏗 ", color = "blue" },
         { pattern = "update", icon = "󰚰 ", color = "cyan" },
+        { pattern = "diffview", icon = " ", color = "blue" },
+        { pattern = "conflict", icon = " ", color = "red" },
+        { pattern = "rust", icon = " ", color = "orange" },
+        { pattern = "crate", icon = " ", color = "orange" },
       },
     },
     delay = function(ctx)
@@ -828,6 +844,8 @@ function M.setup()
       "editor_pack",
       "editor_pack_detail",
       "nvim-pack",
+      "DiffviewFiles",
+      "DiffviewFileHistory",
       "snacks_dashboard",
       "snacks_notif",
       "snacks_notif_history",

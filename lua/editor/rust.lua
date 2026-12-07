@@ -40,11 +40,23 @@ function M.setup()
     },
     server = {
       on_attach = function(client, bufnr)
-        vim.keymap.set("n", "<leader>ce", "<Cmd>RustLsp expandMacro<CR>", {
-          buffer = bufnr,
-          silent = true,
-          desc = "Expand Rust macro",
-        })
+        local function map(lhs, rhs, desc, mode)
+          vim.keymap.set(mode or "n", lhs, rhs, {
+            buffer = bufnr,
+            silent = true,
+            desc = desc,
+          })
+        end
+        map("<leader>ce", "<Cmd>RustLsp expandMacro<CR>", "Expand Rust macro")
+        map("<leader>rr", "<Cmd>RustLsp runnables<CR>", "Rust runnables")
+        map("<leader>rt", "<Cmd>RustLsp testables<CR>", "Rust testables")
+        map("<leader>rd", "<Cmd>RustLsp renderDiagnostic<CR>", "Rust diagnostic details")
+        map("<leader>re", "<Cmd>RustLsp explainError<CR>", "Explain Rust error")
+        map("<leader>rm", "<Cmd>RustLsp expandMacro<CR>", "Expand Rust macro")
+        map("<leader>rc", "<Cmd>RustLsp openCargo<CR>", "Open Cargo.toml")
+        map("<leader>rp", "<Cmd>RustLsp parentModule<CR>", "Parent Rust module")
+        map("<leader>rj", "<Cmd>RustLsp joinLines<CR>", "Rust smart join lines", { "n", "x" })
+        map("<leader>rD", "<Cmd>RustLsp openDocs<CR>", "Open docs.rs for symbol")
         if initialized_clients[client.id] then
           run_flycheck(client, bufnr)
         end
@@ -73,8 +85,13 @@ function M.setup()
     pattern = "Cargo.toml",
     once = true,
     callback = function()
-      require("crates").setup({
+      local crates = require("crates")
+      crates.setup({
         enable_update_available_warning = false,
+        popup = {
+          autofocus = true,
+          border = "rounded",
+        },
         completion = {
           crates = { enabled = true },
         },
@@ -84,6 +101,26 @@ function M.setup()
           completion = true,
           hover = true,
         },
+        on_attach = function(bufnr)
+          local function map(lhs, rhs, desc, mode)
+            vim.keymap.set(mode or "n", lhs, rhs, {
+              buffer = bufnr,
+              silent = true,
+              desc = desc,
+            })
+          end
+          map("<leader>rv", crates.show_versions_popup, "Crate versions")
+          map("<leader>rf", crates.show_features_popup, "Crate features")
+          map("<leader>rd", crates.show_dependencies_popup, "Crate dependencies")
+          map("<leader>ru", crates.upgrade_crate, "Upgrade crate")
+          map("<leader>ru", crates.upgrade_crates, "Upgrade selected crates", "v")
+          map("<leader>rU", crates.upgrade_all_crates, "Upgrade all crates")
+          map("<leader>rx", crates.expand_plain_crate_to_inline_table, "Expand crate to table")
+          map("<leader>rD", crates.open_documentation, "Open crate docs.rs")
+          map("<leader>rR", crates.open_repository, "Open crate repository")
+          map("<leader>rH", crates.open_homepage, "Open crate homepage")
+          map("<leader>rC", crates.open_crates_io, "Open crates.io")
+        end,
       })
     end,
   })
