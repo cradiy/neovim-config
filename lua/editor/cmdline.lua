@@ -85,8 +85,17 @@ function M.setup()
   })
 
   require("noice").setup({
-    cmdline = { format = { cmdline = { icon = "❯", title = " Cmdline " } } },
-    presets = { bottom_search = true, long_message_to_split = true, lsp_doc_border = true },
+    cmdline = {
+      format = {
+        cmdline = { pattern = "^:", icon = "❯", title = " Cmdline ", lang = "vim" },
+        search_down = { kind = "search", pattern = "^/", icon = " ", title = " Search ", lang = "regex" },
+        search_up = { kind = "search", pattern = "^%?", icon = " ", title = " Search Up ", lang = "regex" },
+        filter = { pattern = "^:%s*!", icon = "", title = " Shell ", lang = "bash" },
+        lua = { pattern = { "^:%s*lua%s+", "^:%s*lua%s*=%s*", "^:%s*=%s*" }, icon = "", title = " Lua ", lang = "lua" },
+        help = { pattern = "^:%s*he?l?p?%s+", icon = "󰋖", title = " Help " },
+      },
+    },
+    presets = { bottom_search = false, long_message_to_split = true, lsp_doc_border = true },
     messages = { view = "mini", view_search = "virtualtext" },
     notify = { enabled = false },
     lsp = {

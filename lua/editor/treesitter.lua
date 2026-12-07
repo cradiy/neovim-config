@@ -33,6 +33,8 @@ local ignored_filetypes = {
   editor_tree = true,
   editor_pack = true,
   editor_pack_detail = true,
+  editor_pins = true,
+  editor_health = true,
   ["nvim-pack"] = true,
   DiffviewFiles = true,
   DiffviewFileHistory = true,
@@ -301,6 +303,21 @@ function M.setup()
       end
     end,
   }):map("<leader>uc")
+
+  require("rainbow-delimiters.setup").setup({
+    highlight = {
+      "RainbowDelimiterBlue",
+      "RainbowDelimiterCyan",
+      "RainbowDelimiterViolet",
+      "RainbowDelimiterOrange",
+      "RainbowDelimiterGreen",
+      "RainbowDelimiterYellow",
+    },
+    blacklist = { "markdown", "markdown_inline", "html", "xml", "svg" },
+    condition = function(bufnr)
+      return vim.bo[bufnr].buftype == "" and not is_large_buffer(bufnr)
+    end,
+  })
 end
 
 return M

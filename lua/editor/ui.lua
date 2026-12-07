@@ -486,6 +486,14 @@ function M.winbar()
     and (table.concat(crumbs, "%#" .. sep_hl .. "#  ") .. "%#" .. sep_hl .. "#  ")
     or ""
   local mod = vim.bo[buf].modified and ("%#" .. mod_hl .. "# ●") or ""
+  local pin_badge = ""
+  if active then
+    local ok_pins, pins = pcall(require, "editor.pins")
+    local idx = ok_pins and pins.index_of(path, project.buffer_root(buf)) or nil
+    if idx then
+      pin_badge = (" %%#EditorWinbarPin#󰐃%d"):format(idx)
+    end
+  end
   local git_mark = ""
   local repo = git_status.for_path(path)
   local file_state = repo and repo.files[path]
@@ -512,7 +520,7 @@ function M.winbar()
   local symbol = active and winbar_symbols(buf, win) or ""
 
   return mark .. "%#" .. base_hl .. "#" .. icon .. " %<" .. prefix
-    .. "%#" .. file_hl .. "#" .. status_text(name) .. mod .. git_mark .. symbol .. "%#" .. base_hl .. "#" .. diag
+    .. "%#" .. file_hl .. "#" .. status_text(name) .. mod .. pin_badge .. git_mark .. symbol .. "%#" .. base_hl .. "#" .. diag
 end
 
 local function update_winbars()
@@ -785,6 +793,7 @@ function M.setup()
     { "g", "Git", " ", "green" },
     { "gc", "Conflicts", " ", "red" },
     { "gh", "Hunks", " ", "yellow" },
+    { "h", "Pins", "󰐃 ", "orange" },
     { "m", "Markdown", " ", "purple" },
     { "q", "Session", " ", "cyan" },
     { "r", "Rust", " ", "orange" },
@@ -822,6 +831,9 @@ function M.setup()
         { pattern = "conflict", icon = " ", color = "red" },
         { pattern = "rust", icon = " ", color = "orange" },
         { pattern = "crate", icon = " ", color = "orange" },
+        { pattern = "pin", icon = "󰐃 ", color = "orange" },
+        { pattern = "health", icon = "󰓙 ", color = "green" },
+        { pattern = "pick", icon = "󰌧 ", color = "orange" },
       },
     },
     delay = function(ctx)
@@ -843,6 +855,8 @@ function M.setup()
       "editor_tree_help",
       "editor_pack",
       "editor_pack_detail",
+      "editor_pins",
+      "editor_health",
       "nvim-pack",
       "DiffviewFiles",
       "DiffviewFileHistory",
@@ -851,6 +865,7 @@ function M.setup()
       "snacks_notif_history",
       "snacks_input",
       "snacks_win",
+      "snacks_terminal",
       "snacks_picker_list",
       "snacks_picker_input",
       "snacks_picker_preview",

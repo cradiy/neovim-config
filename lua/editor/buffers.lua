@@ -1,8 +1,62 @@
 local M = {}
 local git_status = require("editor.git_status")
 
+local function open_dashboard_if_empty(win)
+  if not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[b].buflisted and vim.api.nvim_buf_get_name(b) ~= "" then
+      return
+    end
+  end
+  local cur = vim.api.nvim_win_get_buf(win)
+  if vim.bo[cur].buftype ~= "" or vim.api.nvim_buf_get_name(cur) ~= "" or vim.bo[cur].modified then
+    return
+  end
+  if vim.api.nvim_buf_line_count(cur) > 1 or (vim.api.nvim_buf_get_lines(cur, 0, 1, false)[1] or "") ~= "" then
+    return
+  end
+  local saved_wo = {
+    number = vim.wo[win].number,
+    relativenumber = vim.wo[win].relativenumber,
+    cursorline = vim.wo[win].cursorline,
+    signcolumn = vim.wo[win].signcolumn,
+    statuscolumn = vim.wo[win].statuscolumn,
+    winhighlight = vim.wo[win].winhighlight,
+    foldmethod = vim.wo[win].foldmethod,
+    sidescrolloff = vim.wo[win].sidescrolloff,
+  }
+  local dash_buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_win_set_buf(win, dash_buf)
+  pcall(vim.api.nvim_buf_delete, cur, { force = true })
+  Snacks.dashboard.open({ buf = dash_buf, win = win })
+  vim.api.nvim_create_autocmd("BufWinLeave", {
+    buffer = dash_buf,
+    once = true,
+    callback = function()
+      vim.schedule(function()
+        if not vim.api.nvim_win_is_valid(win) then
+          return
+        end
+        local next_buf = vim.api.nvim_win_get_buf(win)
+        if vim.bo[next_buf].filetype == "snacks_dashboard" then
+          return
+        end
+        for k, v in pairs(saved_wo) do
+          pcall(vim.api.nvim_set_option_value, k, v, { scope = "local", win = win })
+        end
+      end)
+    end,
+  })
+end
+
 local function close(buf)
+  local win = vim.api.nvim_get_current_win()
   Snacks.bufdelete(buf)
+  vim.schedule(function()
+    open_dashboard_if_empty(win)
+  end)
 end
 
 function M.setup()
@@ -19,9 +73,14 @@ function M.setup()
           .. (diag.warning and (" " .. diag.warning) or "")
         return vim.trim(ret)
       end,
-      show_tab_indicators = false,
+      show_tab_indicators = true,
       show_buffer_close_icons = false,
       show_close_icon = false,
+      groups = {
+        items = {
+          bufferline.groups.builtin.pinned:with({ icon = " 󰐃" }),
+        },
+      },
       right_mouse_command = false,
       close_command = close,
       left_mouse_command = function(buf)
@@ -82,8 +141,19 @@ function M.setup()
       warning_diagnostic_selected = { fg = colors.yellow, bg = colors.tab_active, bold = true },
       offset_separator = { fg = colors.surface1, bg = colors.mantle },
       trunc_marker = { fg = colors.overlay1, bg = colors.mantle },
+      tab = { fg = colors.overlay0, bg = colors.mantle },
+      tab_selected = { fg = colors.blue, bg = colors.tab_active, bold = true },
+      tab_separator = { fg = colors.mantle, bg = colors.mantle },
+      pick = { fg = colors.orange, bg = colors.mantle, bold = true },
+      pick_visible = { fg = colors.orange, bg = colors.base, bold = true },
+      pick_selected = { fg = colors.orange, bg = colors.tab_active, bold = true },
     },
   })
+
+  vim.keymap.set("n", "<leader>bb", function()
+    tree.focus_editor()
+    vim.cmd("BufferLinePick")
+  end, { desc = "Pick buffer" })
 
   vim.keymap.set("n", "H", function()
     tree.focus_editor()

@@ -26,10 +26,13 @@ local layouts = {
       max_width = 144,
       height = 0.72,
       border = "rounded",
+      backdrop = 55,
       title_pos = "center",
+      footer = " Ctrl+] Normal · Ctrl+\\ Hide · exit Close ",
+      footer_pos = "center",
       wo = {
         winblend = 0,
-        winhighlight = "Normal:EditorTerminal,NormalNC:EditorTerminal,FloatBorder:EditorConfirmBorder,FloatTitle:FloatTitle",
+        winhighlight = "Normal:EditorTerminal,NormalNC:EditorTerminal,FloatBorder:EditorConfirmBorder,FloatTitle:FloatTitle,FloatFooter:EditorConfirmTitle",
       },
     },
   },
@@ -67,8 +70,14 @@ local function toggle(layout, shell, window_keys)
     on_buf = close_on_exit,
     keys = window_keys,
   }, layout.win)
+  local name = vim.fs.basename(root)
   if layout.win.position == "float" then
-    win_opts.title = "  Terminal · " .. vim.fs.basename(root) .. " "
+    win_opts.title = "  Terminal · " .. name .. " "
+  else
+    local label = name:gsub("%%", "%%%%")
+    win_opts.wo = vim.tbl_extend("force", win_opts.wo or {}, {
+      winbar = "%#EditorTerminalBar#  Terminal · " .. label .. "%=%#EditorTerminalBarMeta# Ctrl+] Normal · Ctrl+/ Hide ",
+    })
   end
   local terminal, created = Snacks.terminal.get(nil, {
     cwd = root,
