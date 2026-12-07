@@ -62,9 +62,11 @@ end
 function M.setup()
   local bufferline = require("bufferline")
   local tree = require("editor.tree")
-  local colors = require("editor.theme").palette()
+  local theme = require("editor.theme")
 
-  bufferline.setup({
+  local function configure_bufferline()
+    local colors = theme.palette()
+    bufferline.setup({
     options = {
       always_show_bufferline = false,
       diagnostics = "nvim_lsp",
@@ -148,6 +150,15 @@ function M.setup()
       pick_visible = { fg = colors.orange, bg = colors.base, bold = true },
       pick_selected = { fg = colors.orange, bg = colors.tab_active, bold = true },
     },
+  })
+  end
+
+  configure_bufferline()
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = vim.api.nvim_create_augroup("EditorBufferlineTheme", { clear = true }),
+    callback = function()
+      vim.schedule(configure_bufferline)
+    end,
   })
 
   vim.keymap.set("n", "<leader>bb", function()

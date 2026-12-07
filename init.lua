@@ -37,6 +37,10 @@ vim.opt.clipboard:append("unnamedplus")
 
 local plugins = {
   "https://github.com/folke/tokyonight.nvim",
+  { name = "catppuccin", src = "https://github.com/catppuccin/nvim" },
+  "https://github.com/rebelot/kanagawa.nvim",
+  { name = "rose-pine", src = "https://github.com/rose-pine/neovim" },
+  "https://github.com/EdenEast/nightfox.nvim",
   "https://github.com/nvim-mini/mini.icons",
   "https://github.com/folke/snacks.nvim",
   "https://github.com/MunifTanjim/nui.nvim",

@@ -835,6 +835,8 @@ function M.setup()
         { pattern = "health", icon = "󰓙 ", color = "green" },
         { pattern = "pick", icon = "󰌧 ", color = "orange" },
         { pattern = "run", icon = " ", color = "green" },
+        { pattern = "colorscheme", icon = " ", color = "magenta" },
+        { pattern = "theme", icon = " ", color = "magenta" },
       },
     },
     delay = function(ctx)
@@ -858,6 +860,7 @@ function M.setup()
       "editor_pack_detail",
       "editor_pins",
       "editor_health",
+      "editor_theme",
       "nvim-pack",
       "DiffviewFiles",
       "DiffviewFileHistory",

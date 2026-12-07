@@ -35,6 +35,7 @@ local ignored_filetypes = {
   editor_pack_detail = true,
   editor_pins = true,
   editor_health = true,
+  editor_theme = true,
   ["nvim-pack"] = true,
   DiffviewFiles = true,
   DiffviewFileHistory = true,
