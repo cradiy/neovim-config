@@ -448,7 +448,18 @@ local function resolve_conflict(choice)
   end
 end
 
+local setup_diffview
+local diffview_ready = false
+local function ensure_diffview()
+  if diffview_ready then
+    return
+  end
+  diffview_ready = true
+  setup_diffview()
+end
+
 local function toggle_diffview()
+  ensure_diffview()
   local ok, lib = pcall(require, "diffview.lib")
   if ok and lib.get_current_view() then
     vim.cmd("DiffviewClose")
@@ -457,7 +468,7 @@ local function toggle_diffview()
   end
 end
 
-local function setup_diffview()
+setup_diffview = function()
   local actions = require("diffview.actions")
   require("diffview").setup({
     enhanced_diff_hl = true,
@@ -542,9 +553,18 @@ end
   map("n", "<leader>gb", signs.toggle_current_line_blame, { desc = "Toggle line blame" })
   map("n", "<leader>gs", open_changes, { desc = "Git changes in project" })
   map("n", "<leader>gd", toggle_diffview, { desc = "Toggle Diffview" })
-  map("n", "<leader>gD", "<Cmd>DiffviewClose<CR>", { desc = "Close Diffview" })
-  map("n", "<leader>gH", "<Cmd>DiffviewFileHistory %<CR>", { desc = "Diffview file history" })
-  map("n", "<leader>gL", "<Cmd>DiffviewFileHistory<CR>", { desc = "Diffview project history" })
+  map("n", "<leader>gD", function()
+    ensure_diffview()
+    vim.cmd("DiffviewClose")
+  end, { desc = "Close Diffview" })
+  map("n", "<leader>gH", function()
+    ensure_diffview()
+    vim.cmd("DiffviewFileHistory %")
+  end, { desc = "Diffview file history" })
+  map("n", "<leader>gL", function()
+    ensure_diffview()
+    vim.cmd("DiffviewFileHistory")
+  end, { desc = "Diffview project history" })
   map("n", "<leader>gl", function() Snacks.picker.git_log({ cwd = project.root() }) end, { desc = "Git log" })
   map("n", "<leader>gf", function() Snacks.picker.git_log_file() end, { desc = "Git file history" })
   map("n", "<leader>gB", function() Snacks.picker.git_branches({ cwd = project.root() }) end, { desc = "Git branches" })
@@ -563,11 +583,16 @@ end
   map("n", "<leader>gct", function() resolve_conflict("theirs") end, { desc = "Conflict: choose theirs" })
   map("n", "<leader>gcb", function() resolve_conflict("both") end, { desc = "Conflict: choose both" })
   map("n", "<leader>gc0", function() resolve_conflict("none") end, { desc = "Conflict: choose none" })
-  map("n", "<leader>gcd", "<Cmd>DiffviewOpen<CR>", { desc = "Conflict: open 3-way Diffview" })
+  map("n", "<leader>gcd", function()
+    ensure_diffview()
+    vim.cmd("DiffviewOpen")
+  end, { desc = "Conflict: open 3-way Diffview" })
   M.resolve_conflict = resolve_conflict
   M.jump_conflict = jump_conflict
   M.refresh_conflicts = refresh_conflicts
-  setup_diffview()
+  if #vim.api.nvim_list_uis() > 0 then
+    vim.defer_fn(ensure_diffview, 180)
+  end
   setup_conflicts()
   require("editor.git_status").setup()
 end

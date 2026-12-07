@@ -62,8 +62,11 @@ local function close_on_exit(terminal)
   })
 end
 
-local function toggle(layout, shell, window_keys)
-  local root = project.root()
+local stored_opts = {}
+local stored_window_keys = {}
+
+local function open_terminal(layout, shell, window_keys, cwd_override)
+  local root = cwd_override or project.root()
   local win_opts = vim.tbl_deep_extend("force", {
     bo = { bufhidden = "hide", buflisted = false },
     b = { editor_project_root = root },
@@ -79,13 +82,17 @@ local function toggle(layout, shell, window_keys)
       winbar = "%#EditorTerminalBar#  Terminal · " .. label .. "%=%#EditorTerminalBarMeta# Ctrl+] Normal · Ctrl+/ Hide ",
     })
   end
-  local terminal, created = Snacks.terminal.get(nil, {
+  return Snacks.terminal.get(nil, {
     cwd = root,
     count = layout.count, -- Snacks uses this ID to distinguish sessions at the same cwd.
     shell = shell,
     auto_close = false,
     win = win_opts,
   })
+end
+
+local function toggle(layout, shell, window_keys)
+  local terminal, created = open_terminal(layout, shell, window_keys)
   if not created then
     local visible_here = terminal:on_current_tab()
     terminal:hide()
@@ -95,17 +102,45 @@ local function toggle(layout, shell, window_keys)
   end
 end
 
+function M.run(cmd, cwd)
+  if type(cmd) ~= "string" or vim.trim(cmd) == "" then
+    return
+  end
+  local shell = (stored_opts.bottom or {}).shell or stored_opts.shell
+  local terminal, created = open_terminal(layouts.bottom, shell, stored_window_keys, cwd)
+  if not created and not terminal:on_current_tab() then
+    terminal:show()
+  end
+
+  local attempts = 0
+  local function send()
+    if not terminal or not terminal.buf or not vim.api.nvim_buf_is_valid(terminal.buf) then
+      return
+    end
+    local job_id = vim.b[terminal.buf].terminal_job_id
+    if job_id and job_id > 0 then
+      vim.api.nvim_chan_send(job_id, cmd .. "\n")
+      return
+    end
+    attempts = attempts + 1
+    if attempts < 20 then
+      vim.defer_fn(send, 40)
+    end
+  end
+  vim.defer_fn(send, created and 120 or 10)
+end
+
 function M.setup(opts)
-  opts = opts or {}
-  local window_keys = {}
+  stored_opts = opts or {}
+  stored_window_keys = {}
   for name, layout in pairs(layouts) do
-    local shell = (opts[name] or {}).shell or opts.shell
+    local shell = (stored_opts[name] or {}).shell or stored_opts.shell
     local function open_or_hide()
-      toggle(layout, shell, window_keys)
+      toggle(layout, shell, stored_window_keys)
     end
     for _, key in ipairs(layout.keys) do
       vim.keymap.set({ "n", "i" }, key, open_or_hide, { desc = layout.desc })
-      window_keys[key] = { open_or_hide, mode = { "n", "t" }, desc = layout.desc }
+      stored_window_keys[key] = { open_or_hide, mode = { "n", "t" }, desc = layout.desc }
     end
     if name == "float" then
       vim.keymap.set("n", "<leader>t", open_or_hide, { desc = layout.desc })

@@ -304,17 +304,33 @@ local function setup_formatting()
 end
 
 local function setup_trouble()
-  require("trouble").setup({
-    focus = false,
-    win = { border = "rounded" },
-  })
+  local configured = false
+  local function ensure_trouble()
+    if configured then
+      return
+    end
+    configured = true
+    require("trouble").setup({
+      focus = false,
+      win = { border = "rounded" },
+    })
+  end
+  local function run(cmd)
+    return function()
+      ensure_trouble()
+      vim.cmd(cmd)
+    end
+  end
   local map = vim.keymap.set
-  map("n", "<leader>xx", "<Cmd>Trouble diagnostics toggle<CR>", { desc = "Project diagnostics (Trouble)" })
-  map("n", "<leader>xX", "<Cmd>Trouble diagnostics toggle filter.buf=0<CR>", { desc = "Buffer diagnostics (Trouble)" })
-  map("n", "<leader>cs", "<Cmd>Trouble symbols toggle focus=false<CR>", { desc = "Document symbols (Trouble)" })
-  map("n", "<leader>cl", "<Cmd>Trouble lsp toggle focus=false win.position=right<CR>", { desc = "LSP definitions & references" })
-  map("n", "<leader>xL", "<Cmd>Trouble loclist toggle<CR>", { desc = "Location list (Trouble)" })
-  map("n", "<leader>xQ", "<Cmd>Trouble qflist toggle<CR>", { desc = "Quickfix list (Trouble)" })
+  map("n", "<leader>xx", run("Trouble diagnostics toggle"), { desc = "Project diagnostics (Trouble)" })
+  map("n", "<leader>xX", run("Trouble diagnostics toggle filter.buf=0"), { desc = "Buffer diagnostics (Trouble)" })
+  map("n", "<leader>cs", run("Trouble symbols toggle focus=false"), { desc = "Document symbols (Trouble)" })
+  map("n", "<leader>cl", run("Trouble lsp toggle focus=false win.position=right"), { desc = "LSP definitions & references" })
+  map("n", "<leader>xL", run("Trouble loclist toggle"), { desc = "Location list (Trouble)" })
+  map("n", "<leader>xQ", run("Trouble qflist toggle"), { desc = "Quickfix list (Trouble)" })
+  if #vim.api.nvim_list_uis() > 0 then
+    vim.defer_fn(ensure_trouble, 200)
+  end
 end
 
 function M.setup()
@@ -359,20 +375,43 @@ function M.setup()
   local ensure_installed = vim.tbl_keys(servers)
   table.sort(ensure_installed)
 
-  require("mason").setup({
-    ui = {
-      border = "rounded",
-      icons = {
-        package_installed = "✓",
-        package_pending = "➜",
-        package_uninstalled = "✗",
+  -- Expose Mason-installed LSP binaries immediately so native vim.lsp.enable attaches without waiting for Mason.
+  local mason_bin = vim.fs.joinpath(vim.fn.stdpath("data"), "mason", "bin")
+  if vim.uv.fs_stat(mason_bin) and not vim.env.PATH:find(mason_bin, 1, true) then
+    vim.env.PATH = mason_bin .. ":" .. vim.env.PATH
+  end
+  vim.lsp.enable(ensure_installed)
+
+  local mason_ready = false
+  local function ensure_mason()
+    if mason_ready then
+      return
+    end
+    mason_ready = true
+    require("mason").setup({
+      ui = {
+        border = "rounded",
+        icons = {
+          package_installed = "✓",
+          package_pending = "➜",
+          package_uninstalled = "✗",
+        },
       },
-    },
+    })
+    require("mason-lspconfig").setup({
+      ensure_installed = ensure_installed,
+      automatic_enable = ensure_installed,
+    })
+  end
+  vim.api.nvim_create_autocmd("CmdUndefined", {
+    group = vim.api.nvim_create_augroup("EditorMasonLazy", { clear = true }),
+    pattern = "Mason*",
+    once = true,
+    callback = ensure_mason,
   })
-  require("mason-lspconfig").setup({
-    ensure_installed = ensure_installed,
-    automatic_enable = ensure_installed,
-  })
+  if #vim.api.nvim_list_uis() > 0 then
+    vim.defer_fn(ensure_mason, 150)
+  end
 
   local group = vim.api.nvim_create_augroup("EditorLsp", { clear = true })
   vim.api.nvim_create_autocmd("LspAttach", {
@@ -402,7 +441,10 @@ function M.setup()
   map("n", "<leader>cd", function() vim.diagnostic.open_float() end, { desc = "Line diagnostics" })
   map("n", "]d", function() vim.diagnostic.jump({ count = 1, float = true }) end, { desc = "Next diagnostic" })
   map("n", "[d", function() vim.diagnostic.jump({ count = -1, float = true }) end, { desc = "Previous diagnostic" })
-  map("n", "<leader>cm", "<Cmd>Mason<CR>", { desc = "Open Mason" })
+  map("n", "<leader>cm", function()
+    ensure_mason()
+    vim.cmd("Mason")
+  end, { desc = "Open Mason" })
 
   Snacks.toggle.diagnostics():map("<leader>ud")
   Snacks.toggle({

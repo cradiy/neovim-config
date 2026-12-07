@@ -49,6 +49,7 @@ local plugins = {
   "https://github.com/mikavilpas/yazi.nvim",
   "https://github.com/nvim-treesitter/nvim-treesitter",
   "https://github.com/nvim-treesitter/nvim-treesitter-context",
+  "https://github.com/nvim-treesitter/nvim-treesitter-textobjects",
   "https://github.com/HiPhish/rainbow-delimiters.nvim",
   "https://github.com/folke/todo-comments.nvim",
   "https://github.com/OXY2DEV/markview.nvim",
@@ -107,6 +108,7 @@ require("editor.cmdline").setup()
 require("editor.buffers").setup()
 require("editor.git").setup()
 require("editor.terminal").setup()
+require("editor.runner").setup()
 require("editor.yazi").setup()
 require("editor.pins").setup()
 require("editor.pack").setup()

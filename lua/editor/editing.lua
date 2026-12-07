@@ -132,13 +132,20 @@ function M.setup()
     end,
   })
 
-  local flash = require("flash")
-  flash.setup({})
-  map({ "n", "x", "o" }, "s", function() flash.jump() end, { desc = "Flash jump" })
-  map({ "n", "x", "o" }, "S", function() flash.treesitter() end, { desc = "Flash Treesitter" })
-  map("o", "r", function() flash.remote() end, { desc = "Remote Flash" })
-  map({ "o", "x" }, "R", function() flash.treesitter_search() end, { desc = "Treesitter Search" })
-  map("c", "<C-s>", function() flash.toggle() end, { desc = "Toggle Flash search" })
+  local flash_ready = false
+  local function flash()
+    local mod = require("flash")
+    if not flash_ready then
+      flash_ready = true
+      mod.setup({})
+    end
+    return mod
+  end
+  map({ "n", "x", "o" }, "s", function() flash().jump() end, { desc = "Flash jump" })
+  map({ "n", "x", "o" }, "S", function() flash().treesitter() end, { desc = "Flash Treesitter" })
+  map("o", "r", function() flash().remote() end, { desc = "Remote Flash" })
+  map({ "o", "x" }, "R", function() flash().treesitter_search() end, { desc = "Treesitter Search" })
+  map("c", "<C-s>", function() flash().toggle() end, { desc = "Toggle Flash search" })
 
   require("nvim-autopairs").setup({})
   require("nvim-ts-autotag").setup({
@@ -216,9 +223,13 @@ function M.setup()
     hipatterns.toggle(0)
   end, { desc = "Toggle color highlights" })
 
-  local grug = require("grug-far")
-  grug.setup({ headerMaxWidth = 80 })
+  local grug_ready = false
   map({ "n", "v" }, "<leader>sr", function()
+    local grug = require("grug-far")
+    if not grug_ready then
+      grug_ready = true
+      grug.setup({ headerMaxWidth = 80 })
+    end
     local ext = vim.bo.buftype == "" and vim.fn.expand("%:e")
     grug.open({
       transient = true,

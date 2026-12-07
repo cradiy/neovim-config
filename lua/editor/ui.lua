@@ -834,6 +834,7 @@ function M.setup()
         { pattern = "pin", icon = "󰐃 ", color = "orange" },
         { pattern = "health", icon = "󰓙 ", color = "green" },
         { pattern = "pick", icon = "󰌧 ", color = "orange" },
+        { pattern = "run", icon = " ", color = "green" },
       },
     },
     delay = function(ctx)

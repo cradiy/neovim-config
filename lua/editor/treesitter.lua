@@ -318,6 +318,76 @@ function M.setup()
       return vim.bo[bufnr].buftype == "" and not is_large_buffer(bufnr)
     end,
   })
+
+  local textobjects_ready = false
+  local function ensure_textobjects()
+    if textobjects_ready then
+      return
+    end
+    textobjects_ready = true
+    require("nvim-treesitter-textobjects").setup({
+      select = {
+        lookahead = true,
+        selection_modes = {
+          ["@parameter.outer"] = "v",
+          ["@function.outer"] = "V",
+          ["@class.outer"] = "V",
+        },
+        include_surrounding_whitespace = false,
+      },
+      move = {
+        set_jumps = true,
+      },
+    })
+  end
+
+  local function select_obj(query)
+    return function()
+      ensure_textobjects()
+      require("nvim-treesitter-textobjects.select").select_textobject(query, "textobjects")
+    end
+  end
+
+  local function move_obj(fn_name, query)
+    return function()
+      ensure_textobjects()
+      require("nvim-treesitter-textobjects.move")[fn_name](query, "textobjects")
+    end
+  end
+
+  local map = vim.keymap.set
+  for lhs, spec in pairs({
+    ["af"] = { "@function.outer", "Select outer function" },
+    ["if"] = { "@function.inner", "Select inner function" },
+    ["ac"] = { "@class.outer", "Select outer class/struct" },
+    ["ic"] = { "@class.inner", "Select inner class/struct" },
+    ["aa"] = { "@parameter.outer", "Select outer parameter" },
+    ["ia"] = { "@parameter.inner", "Select inner parameter" },
+    ["al"] = { "@loop.outer", "Select outer loop" },
+    ["il"] = { "@loop.inner", "Select inner loop" },
+    ["ai"] = { "@conditional.outer", "Select outer conditional" },
+    ["ii"] = { "@conditional.inner", "Select inner conditional" },
+  }) do
+    map({ "x", "o" }, lhs, select_obj(spec[1]), { desc = spec[2] })
+  end
+
+  map({ "n", "x", "o" }, "]f", move_obj("goto_next_start", "@function.outer"), { desc = "Next function start" })
+  map({ "n", "x", "o" }, "[f", move_obj("goto_previous_start", "@function.outer"), { desc = "Previous function start" })
+  map({ "n", "x", "o" }, "]F", move_obj("goto_next_end", "@function.outer"), { desc = "Next function end" })
+  map({ "n", "x", "o" }, "[F", move_obj("goto_previous_end", "@function.outer"), { desc = "Previous function end" })
+  map({ "n", "x", "o" }, "]k", move_obj("goto_next_start", "@class.outer"), { desc = "Next class/struct" })
+  map({ "n", "x", "o" }, "[k", move_obj("goto_previous_start", "@class.outer"), { desc = "Previous class/struct" })
+  map({ "n", "x", "o" }, "]a", move_obj("goto_next_start", "@parameter.inner"), { desc = "Next parameter" })
+  map({ "n", "x", "o" }, "[a", move_obj("goto_previous_start", "@parameter.inner"), { desc = "Previous parameter" })
+
+  map("n", "<leader>c>", function()
+    ensure_textobjects()
+    require("nvim-treesitter-textobjects.swap").swap_next("@parameter.inner")
+  end, { desc = "Swap parameter with next" })
+  map("n", "<leader>c<", function()
+    ensure_textobjects()
+    require("nvim-treesitter-textobjects.swap").swap_previous("@parameter.inner")
+  end, { desc = "Swap parameter with previous" })
 end
 
 return M
