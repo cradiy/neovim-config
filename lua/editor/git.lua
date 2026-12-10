@@ -208,9 +208,9 @@ function M.setup()
     end
 
     local text = blame_info.author == "Not Committed Yet"
-      and "  Not Committed Yet"
+      and "   Not Committed Yet"
       or blame_formatter_mod.expand_string(
-        "  <author>, <author_time:%R> - <summary>",
+        "   <author>, <author_time:%R> - <summary>",
         name,
         blame_info,
         { self_author_text = "You" }
@@ -220,17 +220,20 @@ function M.setup()
     local blame_ns = vim.api.nvim_get_namespaces().gitsigns_blame
     for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, { lnum, 0 }, { lnum, -1 }, { details = true })) do
       local details = mark[4]
-      if details and details.ns_id ~= blame_ns and details.virt_text
-        and (details.virt_text_pos == "eol" or details.virt_text_pos == "inline")
-      then
-        for _, chunk in ipairs(details.virt_text) do
-          occupied = occupied + vim.api.nvim_strwidth(chunk[1] or "")
+      if details and details.ns_id ~= blame_ns and details.virt_text then
+        if details.virt_text_pos == "eol" then
+          -- Yield to existing EOL badges (e.g. crates.nvim) so they never jitter.
+          return {}
+        elseif details.virt_text_pos == "inline" then
+          for _, chunk in ipairs(details.virt_text) do
+            occupied = occupied + vim.api.nvim_strwidth(chunk[1] or "")
+          end
         end
       end
     end
 
     local wininfo = vim.fn.getwininfo(win)[1]
-    local avail = vim.api.nvim_win_get_width(win) - (wininfo and wininfo.textoff or 0) - occupied - 3
+    local avail = vim.api.nvim_win_get_width(win) - (wininfo and wininfo.textoff or 0) - occupied - 2
     if avail < 16 then
       return {}
     end
@@ -248,7 +251,7 @@ function M.setup()
     signs = marks,
     signs_staged = marks,
     current_line_blame = true,
-    current_line_blame_opts = { virt_text_pos = "right_align", delay = 350 },
+    current_line_blame_opts = { virt_text_pos = "eol", delay = 350 },
     current_line_blame_formatter = format_blame,
     current_line_blame_formatter_nc = format_blame,
     preview_config = { border = "rounded", row = 1 },

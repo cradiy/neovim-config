@@ -208,9 +208,11 @@ local function render(state, target)
   target = target or (previous and previous.path)
   local lines, rows, highlights, badges = {}, {}, {}, {}
   local repo = git_status.for_path(state.root.path)
+    or (state.project_root and git_status.for_path(state.project_root))
   local ignored = repo and repo.ignored or {}
-  local root_ignored = ignored[state.root.path]
-  if repo and state.root.path ~= repo.root and not root_ignored then
+  local root_in_repo = repo and (state.root.path == repo.root or vim.fs.relpath(repo.root, state.root.path) ~= nil)
+  local root_ignored = root_in_repo and ignored[state.root.path] or false
+  if root_in_repo and state.root.path ~= repo.root and not root_ignored then
     for parent in vim.fs.parents(state.root.path) do
       if parent == repo.root or ignored[parent] then
         root_ignored = ignored[parent]
@@ -308,8 +310,11 @@ local function render(state, target)
       local symbol = transfer.action == "Copy" and "󰆏 " or "󰆐 "
       local badge_hl = transfer.action == "Copy" and "EditorSidebarTransferCopyBadge" or "EditorSidebarTransferMoveBadge"
       add_badge(" " .. symbol .. transfer.action .. " ", badge_hl)
-    elseif is_root and repo and repo.branch and repo.branch ~= "" and width >= 24 then
+    elseif is_root and root_in_repo and repo and repo.branch and repo.branch ~= "" and width >= 24 then
       local branch = fit_name(vim.fn.strtrans(repo.branch), math.max(6, math.floor(width * 0.38)))
+      add_badge("  " .. branch .. " ", "EditorSidebarBranch")
+    elseif not is_root and not root_in_repo and repo and node.path == repo.root and repo.branch and repo.branch ~= "" and width >= 24 then
+      local branch = fit_name(vim.fn.strtrans(repo.branch), math.max(6, math.floor(width * 0.34)))
       add_badge("  " .. branch .. " ", "EditorSidebarBranch")
     elseif repo then
       local dir_mark = not is_root and node.directory and repo.directories[node.path] or nil
@@ -529,11 +534,28 @@ local function set_root(state, new_root, focus_path)
     return
   end
   state.root = root_node(new_root)
+  state.project_root = new_root
   state.expanded = { [new_root] = true }
   state.children = {}
   state.current = nil
   vim.b[state.buf].editor_project_root = new_root
   render(state, focus_path or new_root)
+  git_status.refresh(state.buf)
+end
+
+local function expand_parent(state)
+  local old_root = state.root.path
+  local parent = vim.fs.dirname(old_root)
+  if not parent or parent == "" or parent == old_root then
+    return
+  end
+  local cursor = selected(state)
+  state.project_root = state.project_root or old_root
+  state.root = root_node(parent)
+  state.expanded[parent] = true
+  state.expanded[old_root] = true
+  state.children[parent] = nil
+  render(state, (cursor and cursor.path) or old_root)
   git_status.refresh(state.buf)
 end
 
@@ -544,10 +566,11 @@ local function show_help()
       rows = {
         { "<CR> / l", "Open file or toggle folder" },
         { "h", "Collapse folder or select parent" },
+        { "<BS>", "Expand parent directory (keep tree)" },
         { "s / S", "Open in horizontal / vertical split" },
         { "o", "Open with system default app" },
         { "p", "Preview selected image" },
-        { ". / -", "Set folder as root / go to parent root" },
+        { ". / -", "Set folder as root / switch to parent" },
       },
     },
     {
@@ -887,22 +910,32 @@ end
 
 local toggle
 
+local function default_root()
+  local cwd = vim.fn.getcwd(-1)
+  if cwd and cwd ~= "" and vim.fn.isdirectory(cwd) == 1 then
+    return vim.fs.normalize(cwd)
+  end
+  return vim.fs.normalize(project.root())
+end
+
 local function open(root)
   local tab = api.nvim_get_current_tabpage()
   local state = tabs[tab]
   if not state or state.root.path ~= root then
     state = {
       root = root_node(root),
+      project_root = root,
       expanded = { [root] = true },
     }
     tabs[tab] = state
   end
+  state.project_root = state.project_root or root
   state.editor = api.nvim_get_current_win()
   state.current, state.rows, state.children = nil, {}, {}
   state.buf = api.nvim_create_buf(false, true)
   vim.bo[state.buf].bufhidden = "wipe"
   vim.bo[state.buf].filetype = "editor_tree"
-  vim.b[state.buf].editor_project_root = root
+  vim.b[state.buf].editor_project_root = state.project_root
   local width = math.min(34, math.max(22, math.floor(vim.o.columns * 0.26)))
   state.win = api.nvim_open_win(state.buf, false, { split = "left", win = -1, width = width })
   local options = {
@@ -964,13 +997,14 @@ local function open(root)
   map("R", function() refresh(state) end, "Refresh tree")
   map("gf", function() search_in_directory(state, "files") end, "Find files in selected folder")
   map("g/", function() search_in_directory(state, "grep") end, "Search text in selected folder")
+  map("<BS>", function() expand_parent(state) end, "Expand parent directory")
   map(".", function() set_root(state, target_directory(state)) end, "Set selected folder as tree root")
   map("-", function()
     local parent = vim.fs.dirname(state.root.path)
     if parent and parent ~= state.root.path then
       set_root(state, parent, state.root.path)
     end
-  end, "Go up to parent directory")
+  end, "Switch to parent directory")
   map("?", show_help, "Show file tree shortcuts")
   map("q", toggle, "Close tree")
   api.nvim_create_autocmd("CursorMoved", {
@@ -994,7 +1028,12 @@ toggle = function()
     end
     api.nvim_win_close(state.win, false)
   else
-    open(project.root())
+    local saved = state and state.root and state.root.path
+    if saved and vim.fn.isdirectory(saved) == 1 then
+      open(saved)
+    else
+      open(default_root())
+    end
   end
 end
 
@@ -1010,15 +1049,18 @@ function M.setup()
       if vim.v.event.changed_window then
         return
       end
-      local root = vim.v.event.cwd
+      local root = vim.fs.normalize(vim.v.event.cwd)
       for _, state in pairs(tabs) do
-        if is_open(state) and state.root.path ~= root then
+        if state.root.path ~= root then
           state.root = root_node(root)
+          state.project_root = root
           state.expanded, state.children = { [root] = true }, {}
           state.current = nil
-          vim.b[state.buf].editor_project_root = root
-          render(state, root)
-          git_status.refresh(state.buf)
+          if is_open(state) then
+            vim.b[state.buf].editor_project_root = root
+            render(state, root)
+            git_status.refresh(state.buf)
+          end
         end
       end
     end,
