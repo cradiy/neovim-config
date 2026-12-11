@@ -171,7 +171,12 @@ function M.rename(source, target, callback)
     if not ok then
       return nil, failure
     end
-    return update_moved_buffers(source, target)
+    local updated, err_msg = update_moved_buffers(source, target)
+    local ok_pins, pins = pcall(require, "editor.pins")
+    if ok_pins then
+      pcall(pins.rebase, source, target)
+    end
+    return updated, err_msg
   end
   if callback then
     local ok_will, changes = pcall(lsp_will_rename, source, target)
@@ -281,6 +286,10 @@ function M.trash(path)
   end
   if kept > 0 then
     vim.notify(("Unsaved changes kept in %d unnamed buffer(s)"):format(kept), vim.log.levels.INFO)
+  end
+  local ok_pins, pins = pcall(require, "editor.pins")
+  if ok_pins then
+    pcall(pins.remove_path, path)
   end
   return true, #failures > 0 and table.concat(failures, "\n") or nil
 end

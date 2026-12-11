@@ -407,6 +407,64 @@ function M.open()
   render()
 end
 
+function M.rebase(source, target)
+  local src, dst = normalize(source), normalize(target)
+  if src == "" or dst == "" or src == dst then
+    return
+  end
+  local store = load_store()
+  local changed = false
+  local prefix = src .. "/"
+  for _, items in pairs(store) do
+    if type(items) == "table" then
+      for i, item in ipairs(items) do
+        if item == src then
+          items[i] = dst
+          changed = true
+        elseif vim.startswith(item, prefix) then
+          items[i] = dst .. item:sub(#src + 1)
+          changed = true
+        end
+      end
+    end
+  end
+  if changed then
+    save_store()
+    if is_open() then
+      render()
+    end
+    vim.cmd.redrawstatus()
+  end
+end
+
+function M.remove_path(path)
+  local target = normalize(path)
+  if target == "" then
+    return
+  end
+  local store = load_store()
+  local changed = false
+  local prefix = target .. "/"
+  for _, items in pairs(store) do
+    if type(items) == "table" then
+      for i = #items, 1, -1 do
+        local item = items[i]
+        if item == target or vim.startswith(item, prefix) then
+          table.remove(items, i)
+          changed = true
+        end
+      end
+    end
+  end
+  if changed then
+    save_store()
+    if is_open() then
+      render()
+    end
+    vim.cmd.redrawstatus()
+  end
+end
+
 function M.setup()
   vim.keymap.set("n", "<leader>ha", function() M.toggle() end, { desc = "Toggle pin current file" })
   vim.keymap.set("n", "<leader>hh", M.open, { desc = "Open pinned files" })

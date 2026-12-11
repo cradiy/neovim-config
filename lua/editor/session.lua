@@ -32,11 +32,26 @@ local function has_real_buffer()
 end
 
 local function close_ephemeral_windows()
+  local dv_lib = package.loaded["diffview.lib"]
+  if dv_lib and dv_lib.get_current_view() then
+    pcall(vim.cmd, "DiffviewClose")
+  end
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     if vim.api.nvim_win_is_valid(win) then
       local buf = vim.api.nvim_win_get_buf(win)
       local ft = vim.bo[buf].filetype
-      if ft == "editor_tree" or ft == "snacks_dashboard" or ft:match("^snacks_picker_") or vim.bo[buf].buftype == "nofile" then
+      local bt = vim.bo[buf].buftype
+      if bt == "nofile"
+        or bt == "terminal"
+        or ft == "editor_tree"
+        or ft == "snacks_dashboard"
+        or ft == "Trouble"
+        or ft == "trouble"
+        or ft == "grug-far"
+        or ft == "DiffviewFiles"
+        or ft == "DiffviewFileHistory"
+        or ft:match("^snacks_picker_")
+      then
         if #vim.api.nvim_tabpage_list_wins(vim.api.nvim_win_get_tabpage(win)) > 1 then
           pcall(vim.api.nvim_win_close, win, true)
         end
